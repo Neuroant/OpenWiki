@@ -2232,6 +2232,13 @@ first step. Two candidate fixes, to be measured on these 30 labels before anythi
 model with their source text and Auto Ontology's question, and treat a relation of membership ("uses", "includes",
 "applies to") as many-valued unless the text says it replaced something.
 
+**Followed up (v0.129, path-b-memory §13.38, arc42 ADR-63).** Measured on 50 hand-labeled closings — the 30 above
+plus 20 whose values both hold a number: the coexistence check had said "can't both be true" for 32 of the 37 that
+both hold; the "changed or two quantities" question kept 2 – 7 of them with the local 30B, the source turns making it
+worse; the membership rule kept 26 and none of the 9 real changes. Adopted: the merge's verdicts are kept
+(`graph.merges.jsonl`), two members said in one capture coexist without a model call, and `sleep` audits the merge and
+reopens such closings — 155 facts on openwiki-dev, no structural damage.
+
 ### What we learn
 1. **Audit what the merge closed** — the finding above. A structural pass is free and belongs in `sleep`; the
    "changed or two quantities" pass costs one call per batch of pairs, and its first job is to reopen the facts it

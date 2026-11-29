@@ -83,6 +83,7 @@
 | [60](#adr-60) | Events are few and first-class: one open per key, resolved by the world or by a person | Accepted (v0.127); applies [ADR-56](#adr-56), [ADR-58](#adr-58) | correctness, Q5 |
 | [61](#adr-61) | Laws are proposed from the git history; from documents only on request — measured | Accepted (v0.127); applies [ADR-48](#adr-48), [ADR-58](#adr-58) | correctness |
 | [62](#adr-62) | The world slice: the world's state for what a prompt touches, in a third of the budget — off until measured | Accepted (v0.128); applies [ADR-56](#adr-56) – [ADR-61](#adr-61) next to [ADR-57](#adr-57) | relevance, correctness |
+| [63](#adr-63) | The merge keeps a trail; two members said in one capture both hold; sleep reopens what it closed wrongly | Accepted (v0.129); refines [ADR-27](#adr-27), applies [ADR-32](#adr-32) | correctness |
 
 ---
 
@@ -1449,6 +1450,31 @@ keeps [ADR-35](#adr-35) and [ADR-43](#adr-43); `path-c-world-model.md` §9)*
   per stretch for as long as the working tree keeps the change; a value the sensor hasn't read since it changed isn't
   seen as being changed until the next reading.
 
+### ADR-63
+**The merge keeps a trail; two members said in one capture both hold; sleep reopens what it closed wrongly.**
+*(2026-11-29, v0.129; refines [ADR-27](#adr-27)'s same-capture rule and its coexistence check, applies
+[ADR-32](#adr-32)'s sleep pass; `memory-systems-review.md` §21, `path-b-memory.md` §13.38)*
+- **Context:** Auto Ontology's free audit found openwiki-dev's merge arithmetically clean, but 24 of 30 sampled
+  closings within one capture had closed a fact that still holds — "B7 uses cardinality" closed by "B7 uses record
+  time fallback". On 50 hand-labeled same-capture closings (37 both hold, 9 real changes), the coexistence check said
+  "can't both be true" for 32 of the 37; nothing recorded which mechanism had decided.
+- **Decision:** (1) **A trail:** every verdict the merge acts on — closed, retracted, kept, bounded, contradicted —
+  goes to `graph.merges.jsonl` with what decided (`check` · `tags` · `membership` · `correct` · `observation`) and
+  whether both facts came from one capture. (2) **Membership within one capture:** a rival created earlier in the same
+  capture coexists without a model call when both predicates are bare membership relations
+  (`memory.membership_relation` — "uses", "includes", "has", "applies to"; never a verb with a noun, "has release").
+  (3) **The audit in sleep:** the free structural checks, then the closings to undo — same call, zero-length,
+  membership on both sides, not retracted, forgotten or said again — reopened automatically (the user's decision,
+  2026-11-29): `valid_to` cleared, the `SUPERSEDES` edge dropped, the trail noting it; `--no-reopen` only reports.
+- **Alternatives:** Auto Ontology's "one quantity that changed, or two that share a key?" — with the local 30B it kept
+  7 of 37, with the source turns 2; a neutral "update or different thing?" 13; a relation-level "can it hold several
+  values?" 35 but kept 2 of the 9 changes open (a stale version current next to the new one); trusting the capture's
+  cardinality tags — noisy, the reason ADR-27 let the check decide; the rule across captures too — not measured there.
+- **Consequences:** + The rule keeps 26 of the 37 and none of the 9 changes; on a snapshot of openwiki-dev the audit
+  reopened 155 facts (current 2,332 → 2,487) in 2.3 s, a second pass found none, the guards held. − 11 of the 37 stay
+  closed (paraphrased predicates B9 grouped, precedence chains); a same-window replacement of a membership ("we
+  replaced Kuzu: OpenWiki uses LadybugDB") now keeps both; whether the check misleads across captures is not measured.
+
 ---
 *Chapter complete. The Path-B agent-memory direction landed via ADR-14/15/16/17/18/19; the graph then
 deepened (ADR-22 typed relations + relation-aware GraphRAG, ADR-23 entity resolution), gained
@@ -1484,4 +1510,5 @@ at read time and turns the world model on for code projects; ADR-58 makes laws d
 violation and accepted by a person, and ADR-59 declares the graph's tables in one registry; ADR-60 turns what the laws
 and the authority rule notice into events — one open per key, resolved by the world or by a person — and ADR-61
 proposes laws from the git history, from documents only on request; ADR-62 gives the agent the world's state for what a
-prompt touches — off until measured. New significant decisions should be appended here with the next id.*
+prompt touches — off until measured. ADR-63 gives the memory merge a trail and lets sleep reopen what it closed
+wrongly within one capture. New significant decisions should be appended here with the next id.*

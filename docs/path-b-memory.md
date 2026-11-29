@@ -1371,6 +1371,59 @@ the live context — the hooks assemble k = 8 within a 2,000-character budget, a
 suggests trying a larger k there, measured on that path (→ §13.12). LoCoMo now: **overall J 60.7 %** with a local
 30B (Mem0 reports ≈ 67 % with GPT-4o-mini — and both are generous-judge numbers).
 
+### 13.38 Closings within one capture — the merge's trail, a membership rule, an audit in sleep (v0.129)
+
+`memory-systems-review.md` §21 applied NVIDIA Auto Ontology's audit to openwiki-dev's memory: no structural damage,
+but most closings *within one capture* closed a fact that still holds — 24 of 30 sampled. Two facts filed under one
+subject and relation in one window ("B7 | uses | cardinality", "B7 | uses | record time fallback") became rivals,
+and B7's same-capture rule (§12.3) closed the earlier where it began. Which mechanism decided was not recorded.
+
+**The labels.** The 30 pairs, found again in the graph by the prefixes the audit printed (its seeds don't reproduce: it
+sampled a set's iteration order), plus 20 drawn from the 88 same-call closings whose two values both hold a number — a
+sample enriched for real changes — labeled by one annotator with the turns each fact was said in: of 50, **37 both
+hold**, **9 real changes** (versions, a timeout, a queue length, a plan of one release that became three), 2
+restatements, 2 unclear (`.openwiki/pathc/same-capture-labels.jsonl`, private). The first 30 reproduce §21's counts
+(3 changes, 1 restatement, 26 both — §21 had 24 and 2 unclear). Even among the numeric pairs more than half were
+wrong: "informatik graph | has | 195 cross-page entities" closed by "… | has | 1 page with a repetition loop".
+
+**The candidates**, on the 46 decisive pairs (qwen3 30B, temperature 0) — a closing is undone when the check says both
+hold:
+
+| check | both hold, kept (of 37) | real changes kept (of 9) |
+|---|---|---|
+| the coexistence check (`facts_coexist`, as the merge asks it) | 5 | 0 |
+| "one quantity that changed, or two that share a key?" — the facts | 7 | 0 |
+| the same with the turns they were said in | 2 | 0 |
+| "is statement 2 an update of the same value, or a different thing?" | 13 | 0 |
+| relation level: can "‹subject› ‹predicate› ___" hold several values at once? | 35 | **2** |
+| **rule: a bare membership predicate on both sides** | **26** | **0** |
+
+The coexistence check is what closed them: "can both be true at the same moment?" answered *no* for 32 of the 37,
+"B7 uses switching back" against "B7 uses same valid_from different object" included. Auto Ontology's question does
+not transfer to the local model — it says CHANGED almost every time, and with the source turns more often still. The
+relation-level question finds nearly all, but keeps "has release" and "has queued writes" open — a stale version
+current next to the new one, the error the merge exists to prevent. The rule (`memory.membership_relation`): at most
+three words, all membership verbs ("uses", "includes", "has", "applies to", "depends on", "has not built" …) or glue —
+a verb with a noun of its own ("has release", "has timeout", "is set to") names a property.
+
+**Adopted** (arc42 ADR-63):
+- **The trail** — `remember` appends every verdict it acts on to `graph.merges.jsonl` (`audit.append_merges`): the
+  record it closed, retracted or kept, the new one, what decided (`check` · `tags` · `membership` · `correct` ·
+  `observation`) and whether both came from one capture.
+- **Prevention** — a rival created earlier in the same capture coexists, without a model call, when both predicates
+  are membership relations (`plan_merge(keep=)`); across captures nothing changes (not measured there).
+- **The cure** — `sleep` audits the merge (`GraphStore.merge_audit`: the free structural checks, then the closings to
+  undo — same call, zero-length, membership on both sides, neither retracted nor forgotten, not said again since)
+  and reopens them (`GraphStore.reopen`: `valid_to` cleared, the edge dropped, the trail noting it); `--no-reopen`
+  only reports, `--dry-run` lists them.
+
+On a snapshot of openwiki-dev: 518 supersessions, no structural damage, **155 facts reopened** in 2.3 s — exactly
+the 26 labeled pairs the rule covers, none of the 9 changes, 2 restatements or 2 unclear — current facts 2,332 →
+2,487; a second audit finds nothing. The guards hold (LoCoMo's 199 contexts unchanged — the rule changed none of its
+merges). Open: the 11 wrongly closed pairs the rule misses (B9-grouped predicates — "C0.6 go/no-go | C1 second
+release" against "… | C1 third release" — and chains like "resolves active project by"), and the coexistence check
+across captures, which the same bias may mislead — not yet measured.
+
 ### 13.37 The guard suite's first run — an undated capture invented dates (M.2, v0.123)
 
 Path C's guard suite (`owiki eval --guards`, `path-c-roadmap.md` M.2) runs the four cross-session sets at the code's

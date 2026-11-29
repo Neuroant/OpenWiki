@@ -51,17 +51,17 @@ to the Ableton twin's review (`docs/Digital_Twin_Review.md` in `G:\Antigravity\a
 | **M** — measurement harness | replay real prompts at their own time, in the repository; one guard command | — | ☑ M.1 – M.3 | v0.122.0 (M.1); M.2 and M.3 with C1's first release, v0.123 |
 | **C0** — inventory | is enough of the memory observable to build C1? | M.1 | ☑ **go** (2026-11-07) | docs only |
 | **C1** — observe, don't remember | observable state right by construction | C0 go ✓; decisions 5, 13 ✓ | ☑ (C1.12 derived from the id; C1.13 in part — the rest is C2.14) | v0.123.0 – v0.125.0 |
-| **C2** — laws, drift, world slice | rules and decisions checkable; context built around what a prompt touches | C1 exit ✓; decisions 10, 14, 15 ✓ | ◐ C2.1 – C2.9, C2.14 ☑ | v0.126.0 – v0.128.0; v0.129 |
-| **C3** — predict and verify | the full loop on the repository | C2 exit; decisions 4, 8, 9 | ☐ | v0.130 – v0.132 |
+| **C2** — laws, drift, world slice | rules and decisions checkable; context built around what a prompt touches | C1 exit ✓; decisions 10, 14, 15 ✓ | ◐ C2.1 – C2.9, C2.14 ☑ | v0.126.0 – v0.128.0; v0.130 |
+| **C3** — predict and verify | the full loop on the repository | C2 exit; decisions 4, 8, 9 | ☐ | v0.131 – v0.133 |
 | **P** — playground prerequisites | the Ableton twin safe and trustworthy enough to play with | — (parallel; Ableton repository) | ☐ | Ableton releases |
 | **L** — language-model routing | the hybrid approach: a cloud model per task where really needed | decision 6 (parallel; before the first cloud use) | ☐ | with its first use |
 | **O** — operations | scheduled tasks, a health check, a saved run log, rolling backups — for Path B now, and the loop's home between sessions (ADR-54) | — (parallel) | ☑ O.1 – O.4 (twin checks with C2) | v0.121.0 |
-| **C4** — physical twins | the twin contract on a working twin, then a machine | C3 exit; P; decisions 2, 3, 12 | ☐ | v0.133 + |
+| **C4** — physical twins | the twin contract on a working twin, then a machine | C3 exit; P; decisions 2, 3, 12 | ☐ | v0.134 + |
 
 **Next actions:** a person accepts openwiki-dev's bindings (`owiki world status`, then `owiki world accept ID`) and
 schedules the loop (`owiki schedule install --task world-observe`), accepts the laws worth keeping (`owiki world
 laws`, then `owiki world accept ID`) and reviews the co-change proposals (`owiki world propose`, then `accept` /
-`reject` — or the Pflege panel, or the *Welt* tab); then C2's v0.129 — the twin client, the playground's laws and the
+`reject` — or the Pflege panel, or the *Welt* tab); then C2's v0.130 — the twin client, the playground's laws and the
 measurement (C2.10 – C2.13), which decides whether the world slice goes on by default. v0.128 landed on 2026-11-08:
 the world slice (off by default), the `world_*` tools, the *Welt* tab (§8). v0.127 landed on 2026-11-08: events,
 decisions with their preconditions, law proposals and their review (§8). v0.126
@@ -304,7 +304,8 @@ Pflege panel.
 **Releases (planned):** ~~v0.126 — schema, variables, generic checkers, the handoff's probes (C2.1 – C2.3, C2.14)~~
 (landed); ~~v0.127 — law extraction and
 review, decisions with preconditions, events (C2.4 – C2.6)~~ (landed); ~~v0.128 — the world slice, the world tools, the UI (C2.7 –
-C2.9)~~ (landed); v0.129 — the twin client, the playground's laws and the measurement (C2.10 – C2.13).
+C2.9)~~ (landed); v0.130 — the twin client, the playground's laws and the measurement (C2.10 – C2.13)
+(v0.129 went to the memory merge's audit, arc42 ADR-63 — the plan moved by one).
 **Landed:** v0.126 on 2026-11-08 (C2.1 – C2.3, C2.14) — **the table registry** (`openwiki/graph/schema.py`, arc42
 ADR-59): every node and rel table declared once with its standing; the builder creates the schema from it, `GraphStore`
 creates the world tables lazily on older graphs, B0's snapshot keeps every authoritative table across a rebuild (the
@@ -407,7 +408,7 @@ decisions 4 (the action log), 8 (agent predictions), 9 (where the slow loop runs
 | **C3.8 — docs and releases** | As §4; an ADR for the action log. | docs | — | S | ☐ |
 | **C3.9 — `act` through OpenWiki** | OpenWiki's world tools gain `act`: check the precondition (the same object as observed) and the accepted laws, record the `Action` and its `Prediction`, forward to the twin's own guarded `act` (dry run first; its interlocks stay), resolve by the read-back; agents read twins through OpenWiki's tools too (WM §2.3, §10.2). | `mcp_server.py`, `openwiki/world/` (the contract client) | refusal on a broken precondition or law; the forward and the record against a fake twin | M | ☐ |
 
-**Releases (planned):** v0.130 — the action log (C3.1); v0.131 — predictions, resolution, skill (C3.2, C3.3); v0.132 —
+**Releases (planned):** v0.131 — the action log (C3.1); v0.132 — predictions, resolution, skill (C3.2, C3.3); v0.133 —
 `explain`, the slow loop, the playground's fast loop, the measurement (C3.4 – C3.8).
 **Exit:** WM §12's C3 exit.
 
@@ -535,6 +536,8 @@ The open decisions of WM §15, and the phase that cannot start without them:
 | 2026-10-24 | L | Hybrid language models decided (ADR-52): track L added; decision 6 narrowed to the choice of providers | — |
 | 2026-10-24 | C1, C2, C3 | The project concept checked against Path C (WM §2.3, ADR-53): environments as a third input class; work packages C1.2 and C1.5 widened, C1.12, C1.13 and C3.9 added, C2.1, C2.10 and C3.1 widened | — |
 | 2026-10-24 | — | Deployment reviewed against Path C; two fixes landed at once: the global `owiki` reinstalled as an editable pipx install of the checkout (the old v0.45 one, older than B0, removed), and `docker-compose.yml` publishing on `127.0.0.1` only (`1b12eff`) | — |
+| 2026-11-29 | — | v0.129 went to Path B: the memory merge's trail and audit (arc42 ADR-63, path-b-memory §13.38 — two members said in one capture coexist; `sleep` reopens what the merge closed wrongly within one capture, 155 facts on openwiki-dev); C2.10 – C2.13 move to v0.130, C3 to v0.131 – v0.133, C4 to v0.134 + | plan moved by one |
+| 2026-11-29 | C2 | v0.128 released and tagged; the guards on the release code: all five green (temporal 13/13, poisoning 0/5 leaks and 8/8 kept, cue-trigger 8/8, cross-session 8/8), LoCoMo's 199 contexts unchanged | — |
 | 2026-11-08 | C2 | v0.128: the world slice (C2.7, ADR-62 — off by default until C2.11; a variable touched by its name, an uncommitted value or a governed recalled fact, a co-change law by a named file or a pending change; at most a third of the budget, once per stretch), the read verbs (C2.8 — `world_entities / state / history / laws`, `owiki world entities / state / history`), the *Welt* tab (C2.9 — sensors with their dry run, accept / revoke, laws, events); a person's decisions JSON only | C2.7 – C2.9 ☑ |
 | 2026-11-08 | C2 | v0.127: events (C2.6, ADR-60 — discrepancy, violation, drift, exogenous, contested; one open per key, resolved by the world or a person), decisions with their preconditions (C2.5, `wiki_remember(depends_on)` → an accepted precondition law), law proposals and their review (C2.4, ADR-61 — from the co-change history with ADR-48's rules; from documents opt-in: none of 74 candidates on this repository's docs was a law, a positive control 3/3; `owiki world propose / reject / events / resolve`, the Pflege panel); an uncommitted change dated from when it was first read | C2.4 – C2.6 ☑ |
 | 2026-11-08 | C2 | v0.126: the table registry (ADR-59; the new tables in B0's snapshot and in `--full` as decision 14 says), variables (C2.2), laws (C2.3, ADR-58 — a whitelisted expression language, planted violations, proposed until a person accepts them, co-change rules; `owiki world laws`), built-in variables for the handoff and the laws (C2.14); openwiki-dev's first three laws proposed, all holding | C2.1 – C2.3, C2.14 ☑ |

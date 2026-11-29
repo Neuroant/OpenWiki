@@ -25,6 +25,7 @@ except ImportError as exc:  # pragma: no cover
 
 import numpy as np
 
+from .audit import append_merges, fact_line, merges_path, reopen_candidates, structural_audit
 from .builder import CHUNK_VECTOR_INDEX
 from .community import REFERENCE_WEIGHT, SHARED_ENTITY_WEIGHT
 from .decay import (
@@ -36,7 +37,7 @@ from .journal import (
     append_reindex, append_remember, clear_journal, journal_path,
     pending_journal, read_journal, read_staged, stage_remember, staged_path,
 )
-from .memory import volatile_kind
+from .memory import membership_relation, volatile_kind
 from .temporal import (
     MANY, ONE, believed_at, close_times, derive_legacy_intervals, plan_merge, question_window, valid_at,
     valid_to_known_at, window_match,
@@ -156,6 +157,7 @@ class GraphStore:
         # re-sync) to the op journal; the next writable pass folds them (fold_journal).
         self._journal_path = journal_path(self.db_path)
         self._staged_path = staged_path(self.db_path)      # v0.110: agent writes awaiting approval
+        self._merges_path = merges_path(self.db_path)      # v0.129: the merge's verdicts (audit.py)
 
     def close(self) -> None:
         self._conn.close()
@@ -1072,6 +1074,45 @@ class GraphStore:
                 n += 1
         return n
 
+    def merge_audit(self, now: Optional[int] = None) -> dict:
+        """The merge's audit (v0.129, ``audit.py``; read-only): ``structural`` — the free arithmetic checks over every
+        supersession — and ``reopen`` — the closings within one capture that the membership rule says were wrong."""
+        now = int(now if now is not None else time.time())
+        if not self.has_memory():
+            return {"structural": structural_audit([], []), "reopen": []}
+        recs = self._load_assertions()
+        edges = [(r[0], r[1]) for r in self._rows(
+            "MATCH (n:Assertion)-[:SUPERSEDES]->(o:Assertion) RETURN n.id, o.id;")]
+        return {"structural": structural_audit(recs, edges),
+                "reopen": reopen_candidates(recs, edges, key=_key_of, okey=lambda r: _normalize(r["object"]), now=now)}
+
+    def reopen(self, pairs, now: Optional[int] = None) -> int:
+        """Undo closings the merge got wrong (``merge_audit``'s ``reopen``): the older fact's zero-length interval is
+        opened again (``valid_to`` NULL) and the ``SUPERSEDES`` edge from the newer one dropped — only while the older
+        is still closed where it began, neither retracted nor forgotten. Each reopening goes to the merge trail
+        (``by`` = ``audit``). Writable; returns how many facts were reopened."""
+        if not self.writable:
+            raise RuntimeError("GraphStore is read-only; open it writable to reopen facts.")
+        now = int(now if now is not None else time.time())
+        trail, n = [], 0
+        with self._lock:
+            for p in pairs or []:
+                rows = self._rows(
+                    "MATCH (n:Assertion {id:$n})-[e:SUPERSEDES]->(o:Assertion {id:$o}) "
+                    "WHERE o.valid_to IS NOT NULL AND o.valid_to = o.valid_from AND o.expired_at IS NULL "
+                    "AND o.forgotten_at IS NULL RETURN o.id;", {"n": str(p["newer"]), "o": str(p["older"])})
+                if not rows:
+                    continue
+                self._exec("MATCH (n:Assertion {id:$n})-[e:SUPERSEDES]->(o:Assertion {id:$o}) DELETE e;",
+                           {"n": str(p["newer"]), "o": str(p["older"])})
+                self._exec("MATCH (o:Assertion {id:$o}) SET o.valid_to = NULL;", {"o": str(p["older"])})
+                trail.append({"t": now, "older": p["older"], "newer": p["newer"],
+                              "older_text": p.get("older_text", ""), "newer_text": p.get("newer_text", ""),
+                              "action": "reopen", "by": "audit", "same_capture": True})
+                n += 1
+        append_merges(self._merges_path, trail)
+        return n
+
     def queue_reindex(self, slug: str, text: str) -> int:
         """Append a `reindex` op (re-sync one page) to the journal — a read-only serve/chat
         defers an agent edit's graph sync here; a later writer folds it (``fold_journal``)."""
@@ -1434,6 +1475,8 @@ class GraphStore:
                     members.append((key, v / (np.linalg.norm(v) or 1.0)))
             verdicts: dict = {}                            # (old okey, new okey) → coexist?
             batch_ids: set = set()                         # records created by this call
+            trail: list = []                               # the merge's verdicts (audit.append_merges, v0.129)
+            judge = "correct" if correct else ("check" if coexist is not None else "tags")
             for idx, (fact, vec) in enumerate(zip(facts, emb)):
                 ns, pp, no = fact.key()
                 own = attr_key(fact.subject, fact.predicate)
@@ -1469,6 +1512,10 @@ class GraphStore:
                     run("MATCH (n:Assertion {id:$n}),(o:Assertion {id:$o}) "
                         "CREATE (n)-[:SUPERSEDES]->(o);", {"n": against["id"], "o": aid})
                     n["contradicted"] += 1
+                    trail.append({"t": now, "session": session_id, "older": aid, "newer": against["id"],
+                                  "older_text": f"{fact.subject} | {fact.predicate} | {fact.object}",
+                                  "newer_text": f"{against['subject']} | {against['predicate']} | {against['object']}",
+                                  "action": "contradicted", "by": "observation", "same_capture": False})
                     contradicted.append({"kind": "discrepancy", "key": f"belief:{aid}",       # C2.6, decision 13
                                          "detail": f"said “{fact.subject} {fact.predicate} {fact.object}” while "
                                                    f"{against['session_id'][len(SENSOR_SESSION):]} read "
@@ -1486,9 +1533,17 @@ class GraphStore:
                         except Exception:              # a failed check never blocks the merge
                             verdicts[key] = False
                     return verdicts[key]
+                members_kept: set = set()
+
+                def keep(r, fact=fact, members_kept=members_kept):   # two members said in one capture both hold
+                    if r["id"] in batch_ids and membership_relation(r["predicate"]) \
+                            and membership_relation(fact.predicate):
+                        members_kept.add(r["id"])
+                        return True
+                    return False
                 plan = plan_merge(group, no, int(vf), fact.cardinality, correct,
                                   coexists=coexists if coexist is not None else None,
-                                  batch=batch_ids)
+                                  batch=batch_ids, keep=keep)
                 # the captured tag is kept as-is — a coexistence verdict applies to *that pair*
                 # only; persisting it as "many" would exempt the records from supersession for good
                 card = fact.cardinality or ONE
@@ -1545,8 +1600,23 @@ class GraphStore:
                 for rid in [c[0] for c in plan["close"]] + plan["expire"]:
                     run("MATCH (n:Assertion {id:$n}),(o:Assertion {id:$o}) "
                         "CREATE (n)-[:SUPERSEDES]->(o);", {"n": aid, "o": rid})
+                newer_text = f"{fact.subject} | {fact.predicate} | {fact.object}"
+                for action, rids in (("close", [c[0] for c in plan["close"]]), ("expire", plan["expire"]),
+                                     ("keep", plan["coexist"])):
+                    for rid in rids:
+                        trail.append({"t": now, "session": session_id, "older": rid, "newer": aid,
+                                      "older_text": fact_line(by_id[rid]), "newer_text": newer_text,
+                                      "action": action, "by": "membership" if rid in members_kept else judge,
+                                      "same_capture": rid in batch_ids})
+                if plan["action"] == "add" and plan["superseded_by"]:
+                    nxt = next((r for r in group if r["id"] == plan["superseded_by"]), None)
+                    trail.append({"t": now, "session": session_id, "older": aid, "newer": plan["superseded_by"],
+                                  "older_text": newer_text, "newer_text": fact_line(nxt) if nxt else "",
+                                  "action": "bounded", "by": judge, "same_capture": False})
             if contradicted and not dry_run:
                 self.raise_events(contradicted, now=now)
+            if trail and not dry_run:
+                append_merges(self._merges_path, trail)
         return n
 
     @staticmethod

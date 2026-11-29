@@ -184,7 +184,7 @@ def valid_to_known_at(rec: dict, known_at: Optional[int], closed: dict):
 
 def plan_merge(records: Iterable[dict], okey: str, valid_from: int,
                cardinality: str = ONE, correct: bool = False, coexists=None,
-               batch=frozenset()) -> dict:
+               batch=frozenset(), keep=None) -> dict:
     """How a new fact ``(…, object→okey)`` valid from ``valid_from`` slots into the history
     of its ``(subject, predicate)`` — ``records`` are that group's existing records. Ordered
     by **valid time**, not processing order (the B7 fix for out-of-order backfills).
@@ -218,7 +218,12 @@ def plan_merge(records: Iterable[dict], okey: str, valid_from: int,
 
     ``batch`` = ids created earlier in the *same* capture: a same-instant rival from the batch is
     **closed** (a zero-length interval — an ordered change within one session, "0.43 → 0.44"),
-    not retracted; transcript order is time order, and a correction needs ``correct``."""
+    not retracted; transcript order is time order, and a correction needs ``correct``.
+
+    ``keep(record) -> bool`` (optional) names rivals the caller knows coexist with the new fact without asking —
+    the store passes a batch record of a membership relation (``memory.membership_relation``): two members said in
+    one capture both hold. Consulted before the tags and the check, never with ``correct``; kept ids are returned in
+    ``coexist`` too."""
     V = int(valid_from)
     believed = [r for r in records if r.get("expired_at") is None]
     covering = [r for r in believed if valid_at(r, V)]
@@ -237,6 +242,10 @@ def plan_merge(records: Iterable[dict], okey: str, valid_from: int,
         return functional and r.get("okey") != okey and r.get("cardinality") != MANY
 
     def rival(r):                                  # a candidate the coexistence check doesn't veto
+        if keep is not None and not correct and r.get("okey") != okey and keep(r):
+            if r["id"] not in coexist:
+                coexist.append(r["id"])
+            return False
         if judged:
             if r.get("okey") == okey:
                 return False

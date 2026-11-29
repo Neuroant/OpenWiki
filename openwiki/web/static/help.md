@@ -372,6 +372,9 @@ zusätzlich einen **Gedächtnis-Tier**: Fakten, die aus Sitzungen *erinnert* wer
     Gültigkeit jetzt — er bleibt als Geschichte erhalten;
   - **Zum Vergessen** — was der Schlaf-Durchlauf (`openwiki sleep`) vergessen würde: einmalige
     Sitzungsereignisse und Fakten gegen die Sicherheitsregel. **vergessen** archiviert (nichts wird gelöscht).
+    Der Schlaf-Durchlauf prüft außerdem, was das Zusammenführen geschlossen hat: zwei Fakten derselben Beziehung
+    aus einer Aufnahme („B7 nutzt X", „B7 nutzt Y") gelten beide — fälschlich geschlossene öffnet er wieder
+    (`openwiki sleep --dry-run` listet sie, `--no-reopen` prüft nur).
 
   Jede Aktion geht über das Journal und startet eine Faltung; die Zeile zeigt „eingereiht", bis sie nach
   wenigen Sekunden angewendet ist. Mit `--dry-run` oder im Wiki-Modus ist die Pflege nur lesend.

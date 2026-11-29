@@ -995,6 +995,16 @@ The **genuine gaps**, measure-first as always:
   set (paired, 2 captures, no probes) the cue reached the context 8/16 → 16/16 and the constraint was applied
   7/16 → 12/16 (+5 / −0). Adopted: `[memory] context_k` (default 16) + `context_budget` 2,000 → 3,000; facts may
   use theme budget the themes don't need. `path-b-memory.md` §13.12.
+- **The merge's trail and audit. ✅ (v0.129).** NVIDIA Auto Ontology's audit, applied to the dev memory
+  (`memory-systems-review.md` §21), found the merge arithmetically clean but most closings *within one capture* wrong —
+  "B7 uses cardinality" closed by "B7 uses record time fallback". On 50 hand-labeled such closings (37 both hold, 9 real
+  changes) the coexistence check had said "can't both be true" for 32 of the 37; Auto Ontology's "one quantity that
+  changed, or two that share a key?" kept 2 – 7 with the local 30B; a rule — two **membership relations** ("uses",
+  "includes", "has", "applies to"; never a verb with a noun, "has release") — kept 26 and none of the changes. Adopted:
+  the merge keeps two members said in one capture, writes every verdict to `graph.merges.jsonl` (what decided: check,
+  tags, membership, correction), and `sleep` audits it — structural checks, then reopening what it closed wrongly
+  (155 facts on the dev memory; `--no-reopen` only reports). arc42 ADR-63, `path-b-memory.md` §13.38. Path C's plan moved
+  by one (C2.10 – C2.13 → v0.130).
 - **Switching projects in the web UI. ✅ (v0.120).** The header badge (📁 name ▾) opens a list of projects — the one
   served, the registered ones and those found next to them (`project.find_projects`: the parent and grandparent
   folders, two levels down; on this machine it finds both projects in 0.13 s although the registry is empty) — plus a

@@ -72,7 +72,8 @@ decided 10, 14 and 15 on 2026-11-08 (a `world_*` MCP tool family; the new tables
 `metadata.openwiki`; a *Welt* tab beside the Pflege panel); v0.126 built the table registry, variables, laws and the
 environment's built-in variables (arc42 ADR-58, ADR-59), v0.127 events, decisions with their preconditions and law
 proposals with their review (ADR-60, ADR-61), v0.128 the world slice (off by default), the `world_*` tools and the
-*Welt* tab (ADR-62; below); next v0.129 — the twin client, the playground's laws and the measurement (C2.10 – C2.13).
+*Welt* tab (ADR-62; below); next v0.130 — the twin client, the playground's laws and the measurement (C2.10 – C2.13;
+v0.129 went to the memory merge's audit, ADR-63 — the Sleep section below).
 Paths B and C use language models **hybrid** — local where possible, cloud where really needed — while Path A's
 pipeline stays local (ADR-52 amends ADR-2). Projects gain **environments** — a third input class next to sources and
 sessions; twins run as their own processes with OpenWiki as their client (§2.3, ADR-53; `docs/projects.md` Phase 5) —
@@ -626,6 +627,23 @@ of the facts injected for 40 real prompts were such junk (vs ~3 % of all facts �
 **5 %** after forgetting 27 facts, 0 of 232 hand-labeled keep-facts dropped; an LLM review dropped 11–81 keep-facts
 depending on batch order (`docs/path-b-memory.md` §13.3, arc42 ADR-32).
 
+**The merge's trail and audit (v0.129, arc42 ADR-63)** — after forgetting, `sleep` audits the memory merge
+(`GraphStore.merge_audit`, `openwiki/graph/audit.py`): the free structural checks over every `SUPERSEDES` edge
+(negative intervals, a fact superseding itself, two-way supersession, a superseding fact that starts before what it
+supersedes — an observation under rule 5 excepted), then the closings to undo — two facts created in one capture, the
+older closed where it began, both predicates bare **membership relations** (`memory.membership_relation`: "uses",
+"includes", "has", "applies to", "depends on" …; a verb with a noun of its own — "has release", "is set to" — names a
+property), the older neither retracted nor forgotten nor said again since — and **reopens** them (`GraphStore.reopen`:
+`valid_to` cleared, the edge dropped). `--no-reopen` only reports; `--dry-run` lists them. The merge itself now keeps two
+members said in one capture both (`plan_merge(keep=)`, no model call) and writes every verdict it acts on to
+`graph.merges.jsonl` next to the journal (`audit.append_merges`: the record closed / retracted / kept / bounded /
+contradicted, the new one, what decided — `check` · `tags` · `membership` · `correct` · `observation` — and whether both
+came from one capture; `sleep`'s reopenings too). **Measured** on 50 hand-labeled same-capture closings of openwiki-dev
+(37 both hold, 9 real changes; `.openwiki/pathc/same-capture-labels.jsonl`): the coexistence check had said "can't both
+be true" for 32 of the 37; Auto Ontology's "one quantity that changed, or two that share a key?" kept 2 – 7 with the
+local 30B; the membership rule 26 and none of the 9 changes. On a snapshot: no structural damage, 155 facts reopened
+(current 2,332 → 2,487), a second pass found none; the guards held (`docs/path-b-memory.md` §13.38).
+
 **Operations — scheduled tasks, a run log, backups, a health check (track O, v0.121)** — what keeps a Second Brain
 running unattended (`docs/path-c-roadmap.md` §10b, arc42 ADR-55):
 ```
@@ -1138,6 +1156,9 @@ PDF ──PDFParser──▶ ParsedDocument (IR) ──▶ JSON / Markdown
   `cochange_pairs(commits, files)` (count, weight = count / √(n_a·n_b), last; `MAX_COMMIT_FILES` / `MIN_COUNT` /
   `TOP_K` / `UBIQUITOUS_SHARE`) and `cochange_edges(pages, repo)` (titles = repo-relative paths) → `CO_CHANGED` edges
   (`builder.insert_cochanges`, `GraphStore.replace_cochanges` / `has_cochanges` / `_cochange_neighbors`).
+  `audit.py` (v0.129, ADR-63) is the memory merge's **trail and audit**: `append_merges` / `read_merges`
+  (`graph.merges.jsonl`, every verdict `remember` acts on), `structural_audit`, `reopen_candidates` (closings within one
+  capture of a `memory.membership_relation`), `format_audit`; `GraphStore.merge_audit` / `reopen`, run by `sleep`.
   `decay.py` is the **usage-memory** core (Path B's first step): pure exponential
   decay (`effective_weight`) + capped reinforcement (`reinforced_weight`) + the gentle
   log-scaled `confidence_weight` (B6 per-fact confidence → recall tie-breaker). The graph

@@ -44,6 +44,7 @@ from .graph import (
     extract_relations, format_memory, resolve_entities, summarize_community, summarize_facts,
 )
 from .embeddings import CachingEmbedder, OllamaEmbedder
+from .graph.audit import format_audit
 from .graph.journal import append_ids, append_observe, append_remember, journal_path, pending_journal
 from .lexical import RECALL_WEIGHT
 from .graph.lazy import LazyGraph
@@ -516,7 +517,9 @@ def _build_argparser() -> argparse.ArgumentParser:
                              help="Nightly memory maintenance (Path B++): fold queued writes, forget one-off "
                                   "session events + unsafe facts, re-consolidate themes, decay usage edges.")
     sleep_p.add_argument("--dry-run", action="store_true",
-                         help="List what would be forgotten; write nothing.")
+                         help="List what would be forgotten and reopened; write nothing.")
+    sleep_p.add_argument("--no-reopen", action="store_true",
+                         help="Audit the merge but don't reopen the facts it closed wrongly within one capture.")
     sleep_p.add_argument("--no-consolidate", action="store_true",
                          help="Skip the theme re-consolidation (the only step that calls the chat model).")
     sleep_p.add_argument("--no-backup", action="store_true",
@@ -3164,10 +3167,16 @@ def _cmd_sleep(args: argparse.Namespace) -> int:
         try:
             cands = graph.forget_candidates()
             secrets = graph.redact_credentials(dry_run=True)
+            audit = graph.merge_audit()
         finally:
             graph.close()
         if secrets:
             print(f"Would redact credentials in {secrets} stored fact(s).")
+        print(f"Merge audit: {format_audit(audit['structural'])}.")
+        print(f"Would reopen {len(audit['reopen'])} fact(s) closed within one capture by another member of the "
+              f"same relation{' (--no-reopen: not this run)' if args.no_reopen else ''}:")
+        for c in audit["reopen"]:
+            print(f"  {c['older_text']}   (closed by: {c['newer_text']})")
         print(f"Would forget {len(cands)} fact(s) (dry run — nothing written):")
         for c in sorted(cands, key=lambda c: (c["reason"], c["subject"].lower())):
             print(f"  [{c['reason']}] {c['subject']} | {c['predicate']} | {c['object']}  ({c['session_id']})")
@@ -3205,6 +3214,8 @@ def _cmd_sleep(args: argparse.Namespace) -> int:
         for reason in ("unsafe", "ephemeral"):
             ids = [c["id"] for c in cands if c["reason"] == reason]
             forgotten[reason] = graph.forget(ids, reason) if ids else 0
+        audit = graph.merge_audit()            # v0.129: the merge's audit; reopen what it closed wrongly
+        reopened = 0 if args.no_reopen else graph.reopen(audit["reopen"])
         if not args.no_consolidate:
             try:                        # an unreachable model must not cost the other steps
                 consolidated = _consolidate_graph(graph, args)
@@ -3215,7 +3226,8 @@ def _cmd_sleep(args: argparse.Namespace) -> int:
     finally:
         graph.close()
     runlog.note(folded=folded["records"] + ops.get("records", 0), forgotten=sum(forgotten.values()),
-                themes=consolidated[0]["concepts"] if consolidated is not None else None)
+                themes=consolidated[0]["concepts"] if consolidated is not None else None,
+                reopened=reopened, damaged=audit["structural"]["damaged"])
     print(f"Slept → {args.graph}")
     if backup:
         print(f"  {backup}")
@@ -3227,6 +3239,9 @@ def _cmd_sleep(args: argparse.Namespace) -> int:
         print(f"  redacted credentials in {secrets} stored fact(s)")
     print(f"  forgot {sum(forgotten.values())} fact(s): {forgotten.get('ephemeral', 0)} one-off event(s), "
           f"{forgotten.get('unsafe', 0)} unsafe (archived, not deleted)")
+    print(f"  merge audit: {format_audit(audit['structural'])}; "
+          + (f"{len(audit['reopen'])} wrongly closed fact(s) found (--no-reopen)" if args.no_reopen else
+             f"reopened {reopened} fact(s) closed within one capture by another member of the same relation"))
     if consolidated is not None:
         result, summarized, reused, pending = consolidated
         print(f"  consolidated {result['assertions']} fact(s) into {result['concepts']} theme(s) "

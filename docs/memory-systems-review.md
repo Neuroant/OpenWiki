@@ -35,6 +35,8 @@ stands, and the plan — is in [`agent-memory-summary.md`](agent-memory-summary.
 19. [Generative Agents](#19-generative-agents) (reviewed 2026-10-09 — the last of the shortlist)
 20. [A survey: architectures of agentic second-brain systems](#20-a-survey-architectures-of-agentic-second-brain-systems)
     (reviewed 2026-10-18 — a survey of the field, not a system)
+21. [NVIDIA Auto Ontology](#21-nvidia-auto-ontology) (reviewed 2026-11-29 — on request; a semantic layer for text-to-SQL
+    with a conversation memory)
 - [Across the series — what it suggests for OpenWiki](#across-the-series--what-it-suggests-for-openwiki)
 - [Candidates — world models and CoALA](#candidates--world-models-and-coala)
 
@@ -2128,6 +2130,145 @@ its five trajectories, OpenWiki has two (nightly consolidation; time-aware, scre
 need the model's internals or neuroscience out of scope. It mostly confirms the direction OpenWiki measured its way
 to, and adds four testable candidates — two of them for the wiki side, which has never had an external benchmark.
 
+## 21. NVIDIA Auto Ontology
+
+*Sources: [github.com/NVIDIA/auto-ontology](https://github.com/NVIDIA/auto-ontology) at `086b25e` (2026-11-26),
+Apache-2.0 — the README, `docs/architecture.md`, `docs/conversation-retrieval-plan.md` and the code of semantic
+compilation (`auto_ontology/semantic/`), the answering agent (`auto_ontology/retrieval/text_to_sql/react/`) and the
+conversation memory (`auto_ontology/conversations/semantic/`). Read, not run — it needs Docker and an NVIDIA API key;
+the benchmark results are the project's own. Reviewed on request, outside the shortlist.*
+
+**What it is.** A semantic layer over enterprise databases, built automatically so that agents answer analytics
+questions in SQL reliably: "a revenue metric answered faster is worth nothing if the number is wrong." It leads two
+text-to-SQL leaderboards with messy schemas and ambiguous questions (BIRD-Interact, BEAVER). Generate → a person
+certifies → an agent answers, through MCP, a CLI and a REST API. A product-grade stack: Next.js, two FastAPI services,
+Postgres with pgvector, NVIDIA's hosted models by default (any OpenAI-compatible endpoint works). Not an agent memory
+in the first place — but it holds one (a conversation graph), and its discipline is the closest to OpenWiki's of the
+series: the model proposes, deterministic checks decide.
+
+### How it works
+- **The ontology answers six questions**, one element each: what does it mean (a *term* with description and
+  synonyms), where is it (column *mappings*), what's connected (*relationships* — joins, bridge tables), how do I
+  calculate it (*SQL attributes* — reviewed SQL reused for a measure), where does it come from (*lineage*), should I
+  use it (*certification* by an expert).
+- **Generate** — catalog ingest by SQL (tables, keys, views, query history; PII tagging rules-first); a per-table pass
+  (profiling by SQL — samples, distinct ratios, date formats — then the model for foreign-key candidates, column
+  descriptions and term names); a cross-table pass: *term families* by rules (copies of one schema told apart by a
+  prefix, `OLD_ROOMS` / `NEW_ROOMS`, kept apart rather than merged), **semantic foreign keys** — the model picks a
+  target column from an embedding shortlist, the pick is kept only if the column's stored values are contained in the
+  target's, and the link is stored only if a join probe returns a row (retried with both sides cast to text); a guard
+  refuses value confirmation when the values are ones any surrogate key holds (`VoteTypeId` 1–16 is "contained" in any
+  `Id`). The architecture document marks every step as model call or deterministic.
+- **Certify** — a separate, explicit human state ("marked as reviewed"); it doesn't change retrieval. A recompilation
+  only compiles tables without a term yet, so edits survive it (one exception, documented: the default join is
+  re-selected every time).
+- **Answer** — a ReAct loop where the model chooses each tool, surrounded by code that checks it: `retrieve` (vector +
+  substring search, no model), `run_sql` (names checked against the catalog with the nearest real name suggested;
+  **a table no `retrieve` result showed is refused** — the prompt says so, the code holds it to that), `submit` (the
+  same checks; the final query runs). An empty result from a filtered query is held back until each filter literal is
+  probed against how the values are stored (`site_id = '1'` against an integer column is not "no orders"); an
+  aggregate a join repeats is caught (`fanout.py`: "it only reports what the catalog proves"). Limits per question (24
+  tool calls, 10 SQL runs, 8,000 characters per observation); out of budget → a refusal, not a guess.
+- **`check_answerable`** — before answering: the entities the question names, their candidates in the ontology,
+  coverage as the share with a candidate; an agent asks the user to clarify when coverage is low ("no term covers
+  *ad spend*").
+- **Provenance** — each saved analysis the episode showed the model is graded by the furthest stage that can be
+  proven: *retrieved* (shown), *reference* (the answer's SQL keeps its filters), *executed* (the answer ran its exact
+  SQL, by a hash of the normalized statement).
+- **Conversation memory** (`conversations/semantic/`, ~9,200 lines) — a graph of past conversations with knowledge
+  edges and derived `supersedes` / `contradicts` / `precedes` edges; benchmarked on BEAM (0.856 against Cognee's 0.794,
+  by their own harness, kept byte-exact and separate from the agent so the number stays comparable). Two checks on it:
+  **`verify`** reads each extracted edge back against the turns it was taken from — the edge carries them, so a check
+  is "is this true of these ~600 characters", batched to about ten calls for a hundred-turn graph, with three verdicts:
+  *supported*, *unsupported*, *absent* (an endpoint isn't mentioned there — usually a misattribution); **`audit`**
+  checks the derived edges, arithmetic first (a containment relation both ways, a self-edge, a `precedes` against its
+  own dates — free, always on), then a model on the surviving pairs with their turns: "is this one quantity that
+  changed, or two quantities that share a key". Found by reading 24 derived edges by hand: "error rate reduced from 9 %
+  to 2 %" recorded as the transcript contradicting itself, and a peak latency chained to an average latency "because
+  the extractor filed both under one property key".
+
+### Description vs. code
+- The README's **"Learn: fold certified corrections and usage back into the ontology"** is mostly ahead of the code:
+  certification "doesn't change how the agent retrieves" (their own architecture document), and SQL attributes from
+  query history are "the first 10 found, not the most used" — usage ranking "isn't active yet".
+- Letting the answering agent search past conversations is "a plan, not a built thing" — the conversation memory and
+  the SQL agent are separate today.
+- Otherwise the documents are unusually exact about what calls a model and what doesn't, and say where a heuristic is
+  a heuristic ("not proof the model followed the definition").
+
+### Side by side
+
+| | Auto Ontology | OpenWiki |
+|---|---|---|
+| Purpose | reliable text-to-SQL over enterprise databases | a wiki over documents and code, a memory under a coding agent, a world model of the repository |
+| Store | Postgres + pgvector, five services | Kuzu (one file) + JSONL sidecars, stdlib |
+| Unit | terms, column and SQL attributes, joins; conversation nodes and edges | wiki pages, entities; atomic facts with validity; variables, laws, events |
+| Model checks | proposals confirmed by data (value containment, join probes); answers checked by code | laws proven on planted violations; proposals screened; the merge's coexistence check (model, unverified) |
+| Human gate | certification (a mark); edits survive recompilation | acceptance of sensors and laws (decision 5), the approval step; a rebuild regenerates the wiki |
+| Before answering | `check_answerable` — coverage of the question's entities | none — the hook always injects, `ask` always answers |
+| Contradictions | derived edges, audited structurally and by a model with their turns | a bi-temporal merge; no audit of what it closed |
+| Evidence of use | retrieved → reference → executed | the text holds the fact (replay); a blind judge on helpfulness |
+| Models | four roles, per-role endpoints, a shared default | local Ollama, hybrid by task (ADR-52) |
+
+### Against OpenWiki's data
+The free audit, applied to openwiki-dev's memory (read-only, no model; 3,019 facts, 514 `SUPERSEDES` edges): **no
+structural damage** — no negative interval, no fact superseding itself, no two-way supersession, no superseding fact
+that starts before what it supersedes. The B7 merge is arithmetically clean.
+
+The second question — one quantity that changed, or two that share a key — is not. **416 of the 514 supersessions are
+within one session**; 336 of them in captured sessions (the rest are the agent's own `wiki_remember` writes), and in
+all 336 the older fact is closed today — 318 of them as zero-length intervals: the merge accepted the pair as rivals
+(the local model's coexistence check, or the capture's tags where no checker ran) and the same-capture rule closed
+the earlier one at the same instant. Hand-labeled by one annotator, a random sample of 20 (seed 21; 16 written in
+September, during the history backfill): **2 real changes** (`owiki has release v0.40.0 → v0.41.0`, `version is set to
+v0.43.0 → v0.44.0`), 1 restatement, **17 closing a fact that still holds** — `B7 uses cardinality` closed by `B7 uses
+record time fallback`, six times for "B7 uses …"; `v0.125 includes C1.10` closed by `… C1.11`; `P0 memory safety
+applies to security-weakening statements` closed by `… secrets or payments`. Since October — after the coexistence
+check and B9 — 102 more such closings; a sample of 10 (seed 7): 1 real change, 2 unclear, **7 closing a fact that still
+holds** (`Path C has measured C0.3 blind labelling` closed by `… C0.4 sensor plan`). Together **24 of 30**: most
+same-capture closings hide a true fact from recall — on this sample's rate, some 270 of the 3,019 facts, about 9 %.
+Which mechanism decided each pair isn't recorded (the merge's verdicts aren't persisted, path-b-memory §12.3), so logging them is the
+first step. Two candidate fixes, to be measured on these 30 labels before anything changes: put the closed pairs to a
+model with their source text and Auto Ontology's question, and treat a relation of membership ("uses", "includes",
+"applies to") as many-valued unless the text says it replaced something.
+
+### What we learn
+1. **Audit what the merge closed** — the finding above. A structural pass is free and belongs in `sleep`; the
+   "changed or two quantities" pass costs one call per batch of pairs, and its first job is to reopen the facts it
+   finds wrongly closed. Highest value of this review: it attacks the memory's largest measured error.
+2. **Store where a fact was said, and read it back** — the turn span at capture (today a fact knows its session and
+   window, and "where it was said" is found again by session search), then `verify`'s three verdicts. Our local 30B
+   failed at judging whether a fact is *stale* (path-b-memory §13.4–13.5); judging whether 600 characters *say* a fact
+   is a far easier question. Measure on the hand-labeled facts of path-b-memory §13.26.
+3. **Ask whether a question can be answered** — coverage of the request's entities by the wiki and the memory, before
+   `ask` answers or the hook injects; measured on LoCoMo's adversarial category (83.9 → 76.9 % when session excerpts joined the
+   context, path-b-memory §13.25) and the cross-session "not known" questions.
+4. **Evidence of use, not only of retrieval** — did the next assistant turn use an injected fact (reference) or act on
+   it (a command, an edit)? That is the missing signal for C2.11's question whether the world slice helps, and a better
+   reinforcement signal than retrieval alone (B1 reinforces what was *retrieved*).
+5. **Proposals confirmed by data** — what laws already do (planted violations, ADR-58) and v0.127's screens: extend it to
+   entity merges (a merge kept only when the pages' neighbourhoods agree) and to B9's attribute groups.
+6. **Edits survive a rebuild** — a person's page edits and entity merges, and "certified" as a status a rebuild and the
+   merge respect.
+7. **Code holds the agent to what it was shown** — for `ask`: an answer whose citations name no shown excerpt is
+   retried or refused; measured with `eval --answers`' grounding.
+8. **Smaller** — per-role model settings with a shared default (track L); a benchmark path kept byte-exact beside the
+   agentic one (as our LoCoMo guard).
+
+### What we would not adopt
+- **The stack** — five services, Postgres and an auth gateway are right for an enterprise analytics product and wrong
+  for a local, single-user toolkit with one file of graph.
+- **Cloud models by default** — Paths B and C route to the cloud only where really needed (ADR-52); Path A stays local.
+- **SQL as the answer language** — OpenWiki answers from documents, memory and sensors; its laws are a small expression
+  language interpreted node by node, never generated queries.
+- **The ReAct loop as the default read path** — the inject hook has milliseconds to seconds; the agent pulls through
+  MCP tools when it needs more. A tool loop is the agent's job, not the hook's.
+
+**In short.** The most rigorous system in the series about *checking* a model: every inferred link confirmed by the
+data, every answer checked by code, every edge read back against its source. Its "learn from use" is ahead of its code.
+Applied to OpenWiki's own memory, its cheapest idea found the memory's largest error yet: 24 of 30 sampled closings
+within one capture hid a fact that still holds — the merge is arithmetically clean and semantically too eager.
+
 ---
 
 ## Across the series — what it suggests for OpenWiki
@@ -2135,7 +2276,8 @@ to, and adds four testable candidates — two of them for the wiki side, which h
 Eighteen systems — six in a first round, then Hindsight, MIRIX, AriGraph, Nemori and memory-champ from the world-model
 shortlist, Hermes Agent on request, and HippoRAG 2, The Missing Knowledge Layer, a human-inspired architecture,
 OpenCog Hyperon, MemOS and Generative Agents from the brain-inspired part — read from their source in October 2026,
-plus one design report (§13) and one survey of the field (§20). Where OpenWiki stands out: a real time model (only Graphiti matches it; Hindsight has event and
+plus one design report (§13) and one survey of the field (§20); in November NVIDIA Auto Ontology (§21), whose memory
+audit, applied to OpenWiki's own memory, found most closings within one capture hid a fact that still holds. Where OpenWiki stands out: a real time model (only Graphiti matches it; Hindsight has event and
 mention time; Mem0 keeps time-aware retrieval on its hosted platform; Cognee has a query-time window),
 deterministic hygiene against poisoning (of the eighteen, only Hermes Agent has a comparable policy — a threat-pattern
 scan on memory writes), policy-based forgetting,

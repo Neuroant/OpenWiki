@@ -716,3 +716,10 @@ details.gap-panel[open] summary { margin-bottom: 8px; }
 .care-fact:hover { color: var(--accent); }
 .care-act { display: flex; gap: 6px; white-space: nowrap; }
 .care-btn { font-size: 12px; padding: 2px 9px; }
+.care-btn.secondary { color: var(--muted); }
+
+/* Welt tab (Path C, C2.9) */
+.world-table td { vertical-align: top; }
+.world-table td.world-act { white-space: nowrap; }
+.world-fact { font-size: 12.5px; margin: 2px 0 2px 8px; }
+.world-problems { color: #c0392b; margin: 6px 0; }

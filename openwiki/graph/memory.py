@@ -541,7 +541,8 @@ def narrate_session(chat, transcript: str, session_date: Optional[int] = None) -
 
 
 def assemble_context(identity: str, facts: list, themes: list, max_facts: int = 8,
-                     max_themes: int = 4, max_chars=None, episodes=None, report=None, excerpts=None) -> str:
+                     max_themes: int = 4, max_chars=None, episodes=None, report=None, excerpts=None,
+                     world=None) -> str:
     """B6: assemble a session's context from the **three memory tiers** — identity (DNA),
     the activated facts (``recall`` — the epigenetic tier), and the relevant consolidated
     themes (B5 ``MemoryConcept``s — the attractor tier). Pure + **fail-soft**: any tier may
@@ -554,7 +555,10 @@ def assemble_context(identity: str, facts: list, themes: list, max_facts: int = 
     the dated session narratives retrieved for the query, shown after the facts, before the themes; ``excerpts``
     (lines of text, v0.108) are verbatim session turns found by session search, shown after them. ``report`` (a
     dict) receives what made it into the text — ``facts`` and ``themes`` (the dicts) and ``identity`` (bool) — so a
-    caller can tell what the budget cut (v0.107)."""
+    caller can tell what the budget cut (v0.107). ``world`` (Path C, C2.7 — ``world.slice.WorldSlice``'s
+    ``(id, line)`` pairs, most important first) is the world slice: shown after the identity in at most a third of
+    the budget left (``SLICE_SHARE``), the facts and themes in the rest; ``report["world"]`` = the pairs shown.
+    Without it the text is exactly what it was."""
     facts = list(facts)[:max_facts]
     themes = list(themes)[:max_themes]
     # P1 cue-trigger: facts a constraint probe surfaced get their own section, *before* the rest — a
@@ -579,6 +583,18 @@ def assemble_context(identity: str, facts: list, themes: list, max_facts: int = 
             shown_identity = True
             if remaining is not None:
                 remaining = max(0, remaining - len(block) - 2)   # -2 ≈ the blank-line separator
+
+    world_items = [w if isinstance(w, tuple) else (str(w), str(w)) for w in (world or []) if w]
+    world_n = 0
+    if world_items:
+        from ..world.slice import SLICE_HEADER, SLICE_SHARE
+        world_block, world_used, world_n = _fit_lines(
+            SLICE_HEADER, [line for _, line in world_items],
+            None if remaining is None else int(remaining * SLICE_SHARE))
+        if world_block:
+            blocks.append(world_block)
+            if remaining is not None:
+                remaining = max(0, remaining - world_used - 2)
 
     fact_budget = None
     if remaining is not None:
@@ -618,6 +634,6 @@ def assemble_context(identity: str, facts: list, themes: list, max_facts: int = 
         blocks.append(theme_block)
     if report is not None:
         report.update({"facts": keep[:keep_n] + facts[:fact_n], "themes": themes[:theme_n],
-                       "identity": shown_identity})
+                       "identity": shown_identity, "world": world_items[:world_n]})
 
     return "\n\n".join(blocks)

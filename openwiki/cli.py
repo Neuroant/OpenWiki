@@ -666,6 +666,9 @@ def _build_argparser() -> argparse.ArgumentParser:
     ctx_p.add_argument("--temporal", type=float, default=None, metavar="W",
                        help="Favour facts from the time window the query names (default: the project's [memory] "
                             "temporal_weight, 0.1; 0 = off).")
+    ctx_p.add_argument("--slice", action=argparse.BooleanOptionalAction, default=None,
+                       help="Path C (C2.7): add the world slice — the observed state, rules, open events and "
+                            "decisions for what the query touches (default: the project's [world] slice, off).")
     ctx_p.add_argument("--model", default=None, help="Chat model for --probes (default: project's).")
     ctx_p.add_argument("-i", "--index", type=Path, default=None, help="Index dir (for the embedder; default: project's).")
     ctx_p.add_argument("--graph", type=Path, default=None, help="Graph dir (default: project's graph).")
@@ -780,7 +783,7 @@ def _build_argparser() -> argparse.ArgumentParser:
                              help="The world model (Path C): the project's environments, the built-in sensors that "
                                   "read them and the remembered facts each one governs.")
     world_p.add_argument("action", choices=["status", "observe", "accept", "revoke", "laws", "reject", "events",
-                                            "resolve", "propose"],
+                                            "resolve", "propose", "entities", "state", "history"],
                          help="status = read every sensor now and show its value, the fact it would write and the "
                               "current facts it governs — agreeing, differing (the dry run) or unclear; accept ID… = "
                               "a person accepts a binding's dry run, so observing may close the facts it governs; "
@@ -792,8 +795,15 @@ def _build_argparser() -> argparse.ArgumentParser:
                               "events = the world model's events (open ones; --all for every one); resolve ID… = "
                               "a person resolves events (--note); propose = candidate laws from the git co-change "
                               "history (and with --documents from the wiki's pages, one model call per page with "
-                              "rule-like sentences), written as proposals for a person to review.")
+                              "rule-like sentences), written as proposals for a person to review; the read verbs "
+                              "(C2.8, as the world_* MCP tools): entities [QUERY] = the environments and variables, "
+                              "state ID = a variable's value now (--as-of DATE: the observation that held then), "
+                              "history ID = its value changes and events (--since / --until).")
     world_p.add_argument("--note", default=None, help="resolve: the resolution (default: resolved by a person).")
+    world_p.add_argument("--as-of", type=_date_arg, default=None, metavar="DATE",
+                         help="state: the observation that held on DATE.")
+    world_p.add_argument("--since", type=_date_arg, default=None, metavar="DATE", help="history: from DATE.")
+    world_p.add_argument("--until", type=_date_arg, default=None, metavar="DATE", help="history: until DATE.")
     world_p.add_argument("--wiki", type=Path, default=None, help="propose: the wiki dir (default: the project's).")
     world_p.add_argument("--limit", type=int, default=20,
                          help="propose --documents: at most this many pages asked (default 20).")
@@ -3981,10 +3991,12 @@ def _cmd_context(args: argparse.Namespace) -> int:
     probes = _memory_probes(args.query, args.model, args.host) if use_probes else None
     top_k = args.top_k if args.top_k is not None else (project.context_k if project else 16)
     try:
+        use_slice = args.slice if args.slice is not None else bool(project and project.world_slice)
         context = graph.context_for(args.query, index.embedder, identity=identity,
                                     k=top_k, max_themes=args.themes, max_chars=max_chars,
                                     as_of=getattr(args, "as_of", None), probes=probes,
-                                    lexical=_lexical_arg(args), temporal=_temporal_arg(args))
+                                    lexical=_lexical_arg(args), temporal=_temporal_arg(args),
+                                    world=_world_slice(project, force=True) if use_slice else None)
     finally:
         graph.close()
     if not context.strip():
@@ -4460,15 +4472,33 @@ def _world_overlay(project):
         return None
 
 
+def _world_slice(project, force: bool = False):
+    """The world slice (Path C, C2.7) for a prompt's context — with ``[world] slice`` on (``force``: on for this
+    call, the world model still required) — or ``None``. Never raises: a broken world configuration costs the slice,
+    not the prompt."""
+    if project is None or not project.memory_enabled or not getattr(project, "world_enabled", False):
+        return None
+    if not (force or project.world_slice):
+        return None
+    try:
+        from .world.bindings import load_world
+        from .world.observe import read_accepted
+        from .world.slice import WorldSlice
+        return WorldSlice(load_world(project), read_accepted(project.state_dir), project.state_dir)
+    except Exception:
+        return None
+
+
 def inject_context(project: Project, graph, embedder, prompt: str, probes=None, exclude=None,
-                   report: Optional[dict] = None) -> str:
+                   report: Optional[dict] = None, slice_: Optional[bool] = None) -> str:
     """The memory context the inject hook gives ``prompt``: ``context_for`` with the project's identity, fact count,
-    budget and recall aids, and the world model's read-time overlay. Shared with the web UI's hook preview (M4), so the
-    preview shows what the hook does."""
+    budget and recall aids, the world model's read-time overlay, and — with ``[world] slice`` (``slice_`` overrides
+    it) — the world slice. Shared with the web UI's hook preview (M4), so the preview shows what the hook does."""
+    world = (_world_slice(project, force=bool(slice_)) if slice_ is not False else None)
     return graph.context_for(prompt, embedder, identity=project.identity, k=project.context_k,
                              max_chars=project.context_budget, probes=probes,
                              lexical=project.lexical_weight, temporal=project.temporal_weight,
-                             exclude=exclude, report=report, overlay=_world_overlay(project))
+                             exclude=exclude, report=report, overlay=_world_overlay(project), world=world)
 
 
 def _hook_inject(project: Project, payload: dict) -> None:
@@ -4499,16 +4529,21 @@ def _hook_inject(project: Project, payload: dict) -> None:
                                  exclude=given if given else None, report=used)
     finally:
         graph.close()
-    if sid and not project.repeat_facts and (used.get("facts") or used.get("themes") or used.get("identity")):
+    if sid and not project.repeat_facts and (used.get("facts") or used.get("themes") or used.get("identity")
+                                             or used.get("world")):
         state[sid] = {"facts": sorted(set(given.get("facts") or ()) | set(used.get("facts") or ())),
                       "themes": sorted(set(given.get("themes") or ()) | set(used.get("themes") or ())),
                       "identity": bool(given.get("identity") or used.get("identity")),
+                      "world": sorted(set(given.get("world") or ()) | set(used.get("world") or ())),
                       "updated": int(time.time())}
         _save_inject_state(project, state)
     overlay = used.get("overlay") or {}
+    sliced = used.get("slice") or {}
     runlog.note(chars=len(context.strip()), facts=len(used.get("facts") or ()),
                 **({"overlay_ms": overlay.get("ms"), "overlaid": len(overlay.get("replaced") or ()),
-                    "sensors_read": len(overlay.get("read") or ())} if overlay else {}))
+                    "sensors_read": len(overlay.get("read") or ())} if overlay else {}),
+                **({"slice_ms": sliced.get("ms"), "slice_lines": len(used.get("world") or ()),
+                    "touched": len(sliced.get("touched") or ())} if sliced else {}))
     if context.strip():
         sys.stdout.write(INJECT_HEADER + context + "\n")
 
@@ -5129,7 +5164,8 @@ def _cmd_mcp(args: argparse.Namespace) -> int:
                           memory_writes=writes, handoff=handoff, on_remember=on_remember, sessions=sessions,
                           approve_writes=bool(writes and project.approve_writes),
                           world_values=_world_values(project, args.host)
-                          if project is not None and project.world_enabled else None)
+                          if project is not None and project.world_enabled else None,
+                          world=_world_reader(project, graph, args.host))
     server.serve()   # blocks on stdio (JSON-RPC)
     return 0
 
@@ -5373,6 +5409,15 @@ def _world_observe(project, graph_path, index_dir, host, sensors=None, due: bool
     return out
 
 
+def _world_reader(project, graph, host=None):
+    """The world model's read verbs (Path C, C2.8 — ``world.api.WorldReader``) for a project with the world model on,
+    else ``None``."""
+    if project is None or not project.memory_enabled or not getattr(project, "world_enabled", False):
+        return None
+    from .world.api import WorldReader
+    return WorldReader(project, graph, host=host)
+
+
 def _world_values(project, host):
     """``wiki_remember``'s ``depends_on`` (C2.5): ``names -> (values, missing)`` — each sensor's latest complete
     reading (the world cache; a fast sensor not cached yet is read now, light) and the built-in variables."""
@@ -5445,6 +5490,33 @@ def _world_write(graph_path, op: str, ids: list, what: str = "") -> str:
         return "the graph is locked — try again when it is free"
     n = append_ids(journal_path(graph_path), op, ids, reason=what if op == "resolve-event" else None)
     return f"the graph is locked — {n} queued for the next writer"
+
+
+def _world_read(args, project) -> int:
+    """``owiki world entities [QUERY]`` / ``state ID`` / ``history ID`` — the world model's read verbs (C2.8), the
+    same text the ``world_*`` MCP tools give an agent."""
+    from .world import api
+    if args.action != "entities" and not args.ids:
+        print(f"error: name the variable — `owiki world {args.action} release` (`owiki world entities` lists them).",
+              file=sys.stderr)
+        return 2
+    graph = _open_reader(args.graph, wait=5.0) if args.graph and Path(args.graph).exists() else None
+    try:
+        reader = api.WorldReader(project, graph, host=args.host)
+        if args.action == "entities":
+            out = reader.entities(" ".join(args.ids or []))
+            text = api.format_entities(out)
+        elif args.action == "state":
+            out = reader.state(args.ids[0], as_of=args.as_of)
+            text = api.format_state(out)
+        else:
+            out = reader.history(args.ids[0], since=args.since, until=args.until)
+            text = api.format_history(out)
+    finally:
+        if graph is not None:
+            graph.close()
+    print(json.dumps(out, ensure_ascii=False, indent=2, default=str) if args.json else text)
+    return 1 if out.get("error") and "value" not in out else 0
 
 
 def _world_events(args, project) -> int:
@@ -5726,6 +5798,8 @@ def _cmd_world(args: argparse.Namespace) -> int:
         return 1 if world.problems else 0
     if args.action == "events":                     # Path C (C2.6)
         return _world_events(args, project)
+    if args.action in ("entities", "state", "history"):   # Path C (C2.8): the read verbs, as the world_* MCP tools
+        return _world_read(args, project)
     if args.action == "resolve":
         if not args.ids:
             print("error: name the event(s) to resolve (ids from `owiki world events`).", file=sys.stderr)

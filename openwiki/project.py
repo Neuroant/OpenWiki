@@ -275,6 +275,14 @@ class Project:
         return bool(value)
 
     @property
+    def world_slice(self) -> bool:
+        """The world slice in the memory context (Path C, C2.7 — ``docs/path-c-world-model.md`` §9): the observed
+        state, rules, open events and decisions for what a prompt touches, in at most a third of the budget.
+        ``[world] slice``, **off by default** until C2.11 has measured it against today's context (the C2 stop rule:
+        a slice that loses stays off). Needs the world model (``world_enabled``)."""
+        return bool(self.setting("world", "slice", False)) and self.world_enabled
+
+    @property
     def environments(self) -> list:
         """The raw ``[[environments]]`` tables — what the world model observes (§2.3; parsed by
         ``world.bindings.load_world``)."""

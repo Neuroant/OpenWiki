@@ -382,7 +382,11 @@ sequenceDiagram
 
 `owiki world propose` writes the proposals: from the co-change history by default, from the wiki's pages with
 `--documents` (ADR-61). The authority rule raises the other two kinds as it writes observations: *discrepancy* (rules 3
-and 5) and *contested* (a value back to the one before within a day).
+and 5) and *contested* (a value back to the one before within a day). With `[world] slice` on (v0.128, ADR-62) the
+inject hook hands `context_for` a `WorldSlice` as well: what the prompt touches — a named variable, a value being
+changed (its line uncommitted), a fact its binding governs, a co-change still due — goes into the context after the
+identity with its state, rules, open events and decisions, at most a third of the budget, each line once per stretch;
+a person accepts and revokes in the *Welt* tab, an agent asks through the `world_*` tools.
 
 ## 6.14 Cross-cutting runtime aspects
 

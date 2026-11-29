@@ -37,8 +37,9 @@ A chronological feature roadmap of everything built so far (by release) is in
 `docs/roadmap.md`. Full **architecture documentation** (arc42: goals, constraints,
 context, building blocks, runtime, deployment, concepts, decisions/ADRs, quality,
 risks) is in `docs/arc42/`.
-A comparative review of eighteen other **agent-memory systems** (plus a design report, §13, and a survey of the
-field, §20) is in `docs/memory-systems-review.md`; its summary — where they agree, where OpenWiki stands, and
+A comparative review of eighteen other **agent-memory systems** (plus a design report, §13, a survey of the
+field, §20, and NVIDIA Auto Ontology, §21 — its memory audit, applied to openwiki-dev, found 24 of 30 sampled closings
+within one capture hid a fact that still holds) is in `docs/memory-systems-review.md`; its summary — where they agree, where OpenWiki stands, and
 the ranked plan for Path B's next steps — is `docs/agent-memory-summary.md`.
 A **neuroscience reading** of the architecture — the context window as a viewport onto an unbounded memory, where
 emotion and intuition sit, what emotion does to memory formation, the limbic–cortical loops, what we apply and what
@@ -70,8 +71,8 @@ with a code source (nothing corrected until a person accepts a binding; below). 
 decided 10, 14 and 15 on 2026-11-08 (a `world_*` MCP tool family; the new tables in COGX as standard record kinds with
 `metadata.openwiki`; a *Welt* tab beside the Pflege panel); v0.126 built the table registry, variables, laws and the
 environment's built-in variables (arc42 ADR-58, ADR-59), v0.127 events, decisions with their preconditions and law
-proposals with their review (ADR-60, ADR-61; below); next v0.128 — the world slice, the world tools, the *Welt* tab
-(C2.7 – C2.9).
+proposals with their review (ADR-60, ADR-61), v0.128 the world slice (off by default), the `world_*` tools and the
+*Welt* tab (ADR-62; below); next v0.129 — the twin client, the playground's laws and the measurement (C2.10 – C2.13).
 Paths B and C use language models **hybrid** — local where possible, cloud where really needed — while Path A's
 pipeline stays local (ADR-52 amends ADR-2). Projects gain **environments** — a third input class next to sources and
 sessions; twins run as their own processes with OpenWiki as their client (§2.3, ADR-53; `docs/projects.md` Phase 5) —
@@ -569,6 +570,42 @@ restate a reading as a bound (`tabs <= 10`), while a positive control stating th
 *exogenous* event (`pyproject.toml` ahead of `__version__`, uncommitted) that resolved itself when `__init__.py`
 followed.
 
+**The world slice, the read verbs and the Welt tab (v0.128, arc42 ADR-62)** — the world's state for what a prompt
+touches, in the memory context; the world model's read verbs for agents and people; a tab where a person decides:
+```
+.venv\Scripts\python -m openwiki context "prepare the release" --slice   # the memory context with the world slice
+.venv\Scripts\python -m openwiki world state release                    # a variable now (--as-of DATE: then)
+.venv\Scripts\python -m openwiki world history tests                    # its value changes and events
+.venv\Scripts\python -m openwiki world entities version                 # the environments and variables
+```
+**The world slice** (C2.7, `openwiki/world/slice.py`): with `[world] slice = true` (`Project.world_slice`, **off by
+default** until C2.11 measures it — the C2 stop rule) the inject hook (and the web UI's hook preview, `context
+--slice`) hands `context_for(…, world=)` a `WorldSlice`: what the prompt touches — a variable it names (its sensor's
+id, the subject, a file it reads), whose value is being changed (the line its sensor reads is uncommitted) or whose
+binding governs a recalled fact; a co-change law whose file it names, or which the working tree changed without its
+other side — goes after the identity: open events, broken rules and drifted decisions, the variables' state (value,
+age, since when, the commit; skipped where the facts show the observation already), then the rules and decisions that
+hold; a pending co-change says what is due ("— openwiki/cli.py changed, CLAUDE.md not yet"). At most a third of the
+budget left (`memory.assemble_context(world=)`, `slice.SLICE_SHARE`), the facts and themes in the rest; each line once
+per stretch (ids `var:<binding>:<value>`, `law:<id>:<result>`, `event:<id>` in the inject state's `world`); nothing
+touched → the context is exactly today's. Only what a person accepted counts. Measured on a copy of openwiki-dev: a
+changed file as such touched every variable read from it (context budget, probes and tab count in every prompt of a
+session that edited `project.py`, `memory.py`, `index.html` for other reasons) — so only an uncommitted value does;
+afterwards a release prompt got the release, two version rules and the true `cli-docs` reminder (14 facts instead of
+16), an unrelated prompt only the reminder; 40 – 60 ms per prompt. **The read verbs** (C2.8, `openwiki/world/api.py`
+— `WorldReader`, decision 10): MCP `world_entities` (environments, variables with their sensor, files, acceptance and
+latest reading, the built-in variables), `world_state` (`variable`, `as_of`: the latest reading with its provenance and
+since when memory holds it, or the observation that held then), `world_history` (`since` / `until`: an accepted
+sensor's value changes and the events about it), `world_laws` (`target`: a variable or a law), advertised when the
+project has the world model on; `owiki world entities [QUERY]` / `state ID [--as-of]` / `history ID [--since
+--until]` print the same text. **The *Welt* tab** (C2.9, decision 15; `/api/world`, `/api/world/act`): the
+environments; every sensor with its reading (age, source, commit), status and dry run — the governed facts that
+differ —, "annehmen" / "zurücknehmen" (the confirmation names what accepting closes; recorded with the dry run shown,
+pinned to the fingerprint); the laws with check, origin, status, result — accept, reject, revoke; the events —
+"erledigt"; the built-in variables; "jetzt lesen" reads the fast sensors without storing; the Pflege panel links into
+it. A person's decisions reach the server as JSON only (`/api/world/act`, `/api/memory/maintain` / `approve` /
+`reject`, the project switch — 415 otherwise), so a cross-site form can't send one.
+
 **Sleep — nightly memory maintenance + forgetting** (Path B++): one schedulable writable pass — fold what
 read-only processes queued (usage + journal) → redact credentials in facts stored before v0.99 → **forget** what the
 memory policy says not to keep → re-consolidate
@@ -861,7 +898,8 @@ project (`~/.openwiki/registry.toml`, a free name). `--sync` can't switch (409);
 .venv\Scripts\python -m openwiki mcp --wiki output\wiki -i output\index --graph output\graph
 ```
 Read-only tools (`wiki_ask`/`wiki_global`/`wiki_search`/`wiki_read_page`/`wiki_list_pages`/
-`wiki_graph_neighbors`/`wiki_find_path`/`wiki_find_entity`/`wiki_memory`/`wiki_sessions`), advertised by
+`wiki_graph_neighbors`/`wiki_find_path`/`wiki_find_entity`/`wiki_memory`/`wiki_sessions`, and — with the world
+model on — `world_entities`/`world_state`/`world_history`/`world_laws`, v0.128), advertised by
 availability (`wiki_global` needs a chat model + community summaries; `wiki_memory` — the B6
 three-tier context — needs an index + a non-empty memory tier), plus the opt-in **write** tool
 `wiki_remember` (`[memory] agent_writes = true`, below). Options:
@@ -1009,13 +1047,16 @@ PDF ──PDFParser──▶ ParsedDocument (IR) ──▶ JSON / Markdown
   `load_laws` / `check_laws` / `format_laws`; v0.127: `law_from_row` (a law held in the graph), `precondition_law`
   (C2.5), `rule_sentences` / `variable_terms` / `extract_laws` (C2.4; `pins_constants`, `tests_constants`, `check_key`,
   `_json_array` — candidate by candidate) and `cochange_candidates` (`SWEEP_FILES` / `UBIQUITOUS_SHARE` /
-  `UBIQUITOUS_MIN`, kept equal to `graph.cochange`'s); `builtin.py` (v0.126): `BUILTIN`, `read_builtin`. Pure apart
+  `UBIQUITOUS_MIN`, kept equal to `graph.cochange`'s); `slice.py` (v0.128): `WorldSlice` (the world slice —
+  `context_for(…, world=)`; `report`: touched and why), `named_paths`, `changed_files`, `SLICE_SHARE` / `SLICE_HEADER`;
+  `api.py` (v0.128): `WorldReader` (`entities` / `state` / `history` / `laws`) + `format_entities` / `format_state` /
+  `format_history` / `format_world_laws`; `builtin.py` (v0.126): `BUILTIN`, `read_builtin`. Pure apart
   from reading the environment and two JSON files; no Kuzu. The graph side: `GraphStore.observe` / `observations` /
   `remember(authority=)` / `fold_journal(authority=)` / `variables` / `upsert_variables` / `laws` / `upsert_laws`;
   v0.127: `events` / `raise_events` / `resolve_events` / `review_laws`, `queue_remember(preconditions=)`, the journal
   ops `resolve-event` / `accept-law` / `reject-law` (`journal.ID_OPS`), `journal.append_observe`; the CLI's
   `_world_observe` / `_world_authority` / `_law_inputs` / `_law_rows` / `_law_events` / `_world_propose` /
-  `_world_values`.
+  `_world_values`; v0.128: `_world_slice` / `_world_reader` / `_world_read`.
 - **`openwiki/agent.py`** — `RAGAgent`: retrieve top chunks → number them as
   excerpts → a grounded system prompt → `ChatModel` → `RAGAnswer` (answer +
   `Source`s). `<think>…</think>` is stripped; `cited_markers()` reports which
@@ -1393,7 +1434,10 @@ PDF ──PDFParser──▶ ParsedDocument (IR) ──▶ JSON / Markdown
   `events` — the world model's open events, `laws` — the laws waiting for a person, `_laws_to_review`),
   `/api/memory/maintain` (POST `{action: close|confirm|forget|resolve-event|accept-law|reject-law, ids}`) = act on facts,
   events and laws through the journal, pinned by id (a manifest law accepted directly),
-  and start a fold (`memory_maintain`; 400 bad input, 409 no graph / `--dry-run` / Wiki mode),
+  and start a fold (`memory_maintain`; 400 bad input, 409 no graph / `--dry-run` / Wiki mode, 415 unless JSON),
+  `/api/world?read=` = the **Welt tab** (C2.9, v0.128: `world_info` — sensors with reading, acceptance and dry run,
+  laws, events, built-in variables; `read=1` reads the fast sensors now), `/api/world/act` (POST `{action:
+  accept|revoke|reject|resolve, ids}`, JSON only) = a person's decision there (`world_act`),
   `/api/recall` (POST) = decay-weighted `recall` (B7 `as_of`/`known_at`), **explained** (M4, v0.115: each hit's
   `parts` + `explain` — `recall(report=)`), `/api/context` (POST) = the assembled three-tier `context_for`
   (`as_of`) — in a project and for now the **hook preview** (M4: `cli.inject_context` / `hook_skips` /
@@ -1425,8 +1469,9 @@ PDF ──PDFParser──▶ ParsedDocument (IR) ──▶ JSON / Markdown
   header **panel toggles** collapse the sidebar/chat (each pinned to its grid column so hiding one doesn't
   reflow the others; persisted — U10); the Analyse map has a **PCA/UMAP** projection toggle + a **community
   focus** dropdown (U11).
-  The center pane has ten tabs (**Projekt / Wiki /
-  Graph / Begriffe / Analyse / Gedächtnis / Evaluation / System / Tutorial / Hilfe**). The **Begriffe tab**
+  The center pane has eleven tabs (**Projekt / Wiki /
+  Graph / Begriffe / Analyse / Gedächtnis / Welt / Evaluation / System / Tutorial / Hilfe**; the **Welt tab** —
+  `renderWorld` — v0.128, above). The **Begriffe tab**
   (`renderEntities` → `/api/entities` + `/api/entity/{name}`, U3) is a **canonical-entity browser**: a
   searchable, type-filtered, mention-ranked list (master) + a detail pane (description + alias chips +
   clickable mention pages + typed relations you can walk entity→entity) — surfacing the resolution + relation
@@ -1768,8 +1813,9 @@ also carry a `⏱ latency · tokens · tok/s` line
   `build-wiki`, `index`, `search`, `eval`, `ask` (`--global` = global search),
   `chat`, `graph-build`, `references`, `communities`, `decay`, `remember`, `backfill`, `recall`,
   `consolidate`, `sleep` (nightly maintenance + forgetting), `schedule` (`install` / `remove` / `status` — the
-  project's scheduled tasks), `doctor` (one health check), `world` (`status` — the world model's sensors and the
-  facts they govern), `memory` (`export` / `import` — portable
+  project's scheduled tasks), `doctor` (one health check), `world` (`status` / `observe` / `accept` / `revoke` /
+  `laws` / `reject` / `events` / `resolve` / `propose` / `entities` / `state` / `history` — the world model's
+  sensors, laws and events), `memory` (`export` / `import` — portable
   memory; `pending` / `approve` / `reject` — the approval step), `sessions` (`search` / `list` — session
   search), `context`,
   `analyze` (world-model analysis — `coupling` | `gaps` | `memory`, offline), `hook` (host-lifecycle

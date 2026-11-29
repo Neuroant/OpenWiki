@@ -2599,7 +2599,7 @@ class GraphStore:
                     k: int = 16, max_themes: int = 4, max_chars=None,
                     as_of: Optional[int] = None, probes=None, lexical: float = 0.0,
                     temporal: float = 0.0, exclude: Optional[dict] = None, report: Optional[dict] = None,
-                    now: Optional[int] = None, known_at: Optional[int] = None, overlay=None) -> str:
+                    now: Optional[int] = None, known_at: Optional[int] = None, overlay=None, world=None) -> str:
         """B6: assemble a session's context for ``query`` from the three memory tiers —
         identity + decay-weighted ``recall`` (activation) + the relevant consolidated themes
         (attractors), optionally fit within a ``max_chars`` budget. Facts carry their validity
@@ -2613,8 +2613,11 @@ class GraphStore:
         ``theme_labels``. ``now`` and ``known_at`` go to ``recall`` — the replay harness (M.1) assembles a prompt's
         context at its own time. ``overlay`` (Path C, C1.6 — ``world.observe.Overlay``) is applied to the recalled
         facts before they are assembled: a governed fact that a fresh reading contradicts is replaced by the
-        observation (``report["overlay"]`` = what it did). Read-only + **fail-soft** (missing embedder / empty memory →
-        identity only, or ``""``)."""
+        observation (``report["overlay"]`` = what it did). ``world`` (Path C, C2.7 — ``world.slice.WorldSlice``) adds
+        the world slice — the observed state, rules, open events and decisions for what the query touches — in at most
+        a third of the budget, each line once per stretch (``exclude["world"]``); ``report["world"]`` = the line ids
+        shown, ``report["slice"]`` = what it touched and why. Read-only + **fail-soft** (missing embedder / empty
+        memory → identity only, or ``""``)."""
         from .memory import assemble_context
         facts = []
         explained: Optional[dict] = {} if report is not None else None
@@ -2640,14 +2643,23 @@ class GraphStore:
         themes = [t for t in themes if t["id"] not in seen_themes]
         if exclude.get("identity"):
             identity = ""
+        world_lines = []
+        if world is not None:
+            try:                       # the world model must never cost the context
+                seen_world = set(exclude.get("world") or ())
+                world_lines = [w for w in world(query, facts, self) if w[0] not in seen_world]
+            except Exception:
+                world_lines = []
         shown: dict = {}
         text = assemble_context(identity, facts, themes, max_facts=k, max_themes=max_themes,
-                                max_chars=max_chars, report=shown)
+                                max_chars=max_chars, report=shown, world=world_lines)
         if report is not None:         # what the text holds — a fact the budget cut is not "given"
             report.update({"facts": [f["id"] for f in shown["facts"]], "themes": [t["id"] for t in shown["themes"]],
                            "identity": shown["identity"], "recalled": recalled, "recall": explained or {},
                            "theme_labels": {t["id"]: t.get("label") for t in themes},
-                           "overlay": getattr(overlay, "report", None)})
+                           "overlay": getattr(overlay, "report", None),
+                           "world": [w[0] for w in shown.get("world") or ()],
+                           "slice": getattr(world, "report", None)})
         return text
 
     def hybrid_search(self, vector, k: int = 5) -> list[dict]:

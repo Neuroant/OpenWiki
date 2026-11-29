@@ -143,6 +143,8 @@ under a synthetic top-level outline node (its name) so slugs don't collide.
     arc42 ADR-59); `Session.kind` still derived from the session id
   - [x] `[[world.laws]]` — rules over the variables, proposed until a person accepts them (v0.126, ADR-58); law
     proposals from the git history held in the graph, decisions' preconditions, events (v0.127, ADR-60, ADR-61)
+  - [x] the world slice (`[world] slice`, opt-in until measured — v0.128, ADR-62), the `world_*` read tools and the
+    web UI's *Welt* tab, where a person accepts or revokes a sensor or a law (v0.128)
   - [ ] twins as separate processes, OpenWiki their client; actions through OpenWiki's `act`
   - [x] between sessions the loop runs as a scheduled `owiki world observe` (v0.124: `owiki schedule install --task
     world-observe`, every 15 minutes)

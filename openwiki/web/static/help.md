@@ -17,7 +17,7 @@ Die Oberfläche hat drei Bereiche:
   der Navigationsbaum und Suche auf eine Quelle (bzw. ein Buch) einschränkt; Suchtreffer
   zeigen zudem ihre Herkunftsquelle an.
 - **Mitte — Inhalt:** die gerenderte Seite. Über die Reiter **Projekt**, **Wiki**,
-  **Graph**, **Begriffe**, **Analyse**, **Gedächtnis**, **Evaluation**, **System**, **Tutorial**
+  **Graph**, **Begriffe**, **Analyse**, **Gedächtnis**, **Welt**, **Evaluation**, **System**, **Tutorial**
   und **Hilfe** wechseln Sie die Ansicht. (Reiter, deren Artefakte fehlen — z. B. ohne Graph
   oder ohne Gedächtnis — zeigen einen Hinweis statt Inhalt.)
 - **Rechts — Agent:** ein Chat mit dem KI-Agenten, der Fragen beantwortet *und*
@@ -399,6 +399,34 @@ Frage einen Zeitraum („im Juli 2023", „letzte Woche"), werden Fakten aus die
 (`[memory] temporal_weight`, Standard 0.1).
 
 Nur lesend; ohne Sitzungen (oder im Wiki-Modus) zeigt der Reiter einen Hinweis.
+
+## Welt (Reiter „Welt")
+
+Das **Weltmodell** (Pfad C) liest den Zustand der Umgebung selbst — bei einem Code-Projekt das Repository: Version,
+letzter Tag, Testzahl, Standardwerte im Code. Der Reiter zeigt, was es weiß, und hier entscheiden Sie, was es tun darf:
+
+- **Ereignisse** — was das Weltmodell bemerkt hat: ein angenommenes Gesetz gilt nicht mehr (**Verstoß**; **von
+  außen**, wenn die Änderung in keinem Commit steckt), die Voraussetzung einer Entscheidung hat sich geändert
+  (**Drift**), eine Erinnerung widerspricht der Beobachtung (**Widerspruch**), ein Wert springt binnen eines Tages
+  zurück (**umkämpft**). **erledigt** markiert eines als angesehen; erledigte bleiben als Geschichte.
+- **Sensoren und Variablen** — jeder Sensor mit seinem zuletzt gelesenen **Wert** (wann, woher, in welchem Commit),
+  seinem **Status** und seinem **Probelauf**: wie viele aktuelle Erinnerungen er regiert und welche davon etwas anderes
+  behaupten. Erst wenn Sie einen Sensor **annehmen**, schreibt er seine Beobachtung ins Gedächtnis und schließt die
+  abweichenden Erinnerungen (sie bleiben als Geschichte); **zurücknehmen** macht ihn wieder zum bloßen Leser. Ändert
+  sich ein angenommener Sensor in `openwiki.toml`, steht er auf **geändert seit Annahme** und schreibt nichts, bis Sie
+  ihn erneut annehmen. **jetzt lesen** liest die schnellen Sensoren sofort (ohne etwas zu speichern).
+- **Gesetze** — Regeln über die Variablen (aus `openwiki.toml`, aus der Git-Geschichte, aus Entscheidungen) mit
+  Prüfung, Herkunft, Status und **Ergebnis** (**gilt** / **verletzt** / **unbekannt**). Ein Gesetz meldet erst, wenn
+  Sie es **annehmen**; einen Vorschlag können Sie **ablehnen**, dann wird er nicht wieder vorgeschlagen.
+- **Eingebaute Variablen** — Git-Zustand, Ollama, die Aktualität des Wikis: ohne Annahme gelesen, weil sie keinen
+  Fakt schreiben.
+
+Der **Weltausschnitt** (`[world] slice = true` in `openwiki.toml`, Standard aus) gibt jeder Anfrage an den
+Coding-Agenten den Zustand, die Gesetze und die offenen Ereignisse dessen mit, was sie berührt — höchstens ein Drittel
+des Gedächtnisbudgets. Auf der Kommandozeile: `owiki world status` / `accept` / `revoke` / `laws` / `events` /
+`resolve` / `propose`, `owiki world entities` / `state ID` / `history ID`; Coding-Agenten fragen über die Werkzeuge
+`world_entities`, `world_state`, `world_history` und `world_laws`. Ohne Weltmodell (oder im Wiki-Modus) zeigt der
+Reiter einen Hinweis.
 
 ## Evaluation (Reiter „Evaluation")
 

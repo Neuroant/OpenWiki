@@ -1345,7 +1345,15 @@ back within a day (*contested*) — one open per law or belief, resolved by the 
 person in the Pflege panel (`owiki world events / resolve`; arc42 ADR-60); `wiki_remember` records the state a
 decision was made in (`depends_on`) as a law of its own; and `owiki world propose` mines the git history for laws a
 person accepts or rejects — ten conventions of this repository on the first run, while the local model found no law
-in its documents (71 of 74 candidates screened out), so documents are opt-in (`--documents`, ADR-61).
+in its documents (71 of 74 candidates screened out), so documents are opt-in (`--documents`, ADR-61). **The world
+slice, the read verbs and the Welt tab (v0.128):** with `[world] slice` on, a prompt's memory context starts with the
+world's state for what it touches — the variables it names or whose value is being changed, the facts their sensors
+govern, a co-change still due ("cli.py changed, CLAUDE.md not yet") — with the rules on them and their open events, in
+at most a third of the budget (arc42 ADR-62; off until C2.11 measures it — the first version touched every variable
+of a changed file, which put unrelated state into every prompt); agents ask the world model through `world_entities`,
+`world_state`, `world_history` and `world_laws` (people through `owiki world entities / state / history`); and a
+*Welt* tab shows every sensor with its reading and dry run, the laws and the events, where a person accepts, revokes,
+rejects and resolves.
 
 Path B remembers what was *said*; its weak spot is state that changes without anyone saying so (versions, counts,
 running services, plans that got done). Path C lets the world write too: built-in sensors over git, files, code,
@@ -1356,7 +1364,7 @@ what a prompt touches. At the centre is one loop — predict, act, observe, comp
 per task, nightly, human) — that turns every observation into a test of the model and corrects automatically only
 what is deterministic (`path-c-world-model.md` §3.4). Repository first; machines (the LCU 9000 laser unit) federated with the sibling project
 Cognitive Substrate through one MCP contract. Staged C0 (an inventory, no code) → C4 (a physical twin), each with a
-measured exit. C0 and C1 are done (v0.123 – v0.125), C2 is under way (v0.126 – v0.127) — design in
+measured exit. C0 and C1 are done (v0.123 – v0.125), C2 is under way (v0.126 – v0.128) — design in
 **[`docs/path-c-world-model.md`](path-c-world-model.md)**.
 
 **Test playground — the Ableton Expert System** (`G:\Antigravity\ableton-expert-system`,

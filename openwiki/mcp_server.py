@@ -231,7 +231,8 @@ def build_server(wiki_dir, index=None, graph=None, agent=None, name="openwiki",
                  memory_temporal: float = 0.0,
                  handoff: Optional[Callable] = None,
                  on_remember: Optional[Callable] = None, sessions=None,
-                 approve_writes: bool = False, world_values: Optional[Callable] = None) -> MCPStdioServer:
+                 approve_writes: bool = False, world_values: Optional[Callable] = None,
+                 world=None) -> MCPStdioServer:
     """Assemble the MCP server from already-loaded OpenWiki components.
 
     `index` (SemanticIndex) enables search/ask; `graph` (GraphStore) enables the
@@ -246,7 +247,9 @@ def build_server(wiki_dir, index=None, graph=None, agent=None, name="openwiki",
     fold worker, so the write lands within seconds. `sessions` (a ``sessions.SessionCorpus``, from the
     CLI for a Second Brain project) adds `wiki_sessions` — full-text search over earlier sessions' transcripts.
     `approve_writes` (``[memory] approve_writes``) stages `wiki_remember` writes for a person's approval
-    (``openwiki memory approve``) instead of queueing them.
+    (``openwiki memory approve``) instead of queueing them. `world` (a ``world.api.WorldReader``, from the CLI when
+    the project has the world model on — Path C, C2.8) adds the read verbs as `world_entities` / `world_state` /
+    `world_history` / `world_laws` (decision 10).
     """
     from .tools import WikiTools
 
@@ -419,6 +422,45 @@ def build_server(wiki_dir, index=None, graph=None, agent=None, name="openwiki",
             []))
         handlers["wiki_handoff"] = lambda a: handoff(str(a.get("mode") or "resume"), a.get("note"),
                                                      a.get("repo"))
+
+    # Path C (C2.8): the world model's read verbs, one tool each (decision 10) — read-only
+    if world is not None:
+        from .graph.temporal import parse_date
+        from .world import api as world_api
+        variable = {"type": "string", "description": "A sensor's id (e.g. 'release', 'tests'; 'sensor:release' "
+                                                     "works too) or a built-in variable (git_dirty, ollama_models …)."}
+        date = {"type": "string", "description": "An ISO date (YYYY-MM-DD)."}
+        specs.append(_tool(
+            "world_entities",
+            "The world model's environments and variables: each variable's sensor, the files it reads, whether a "
+            "person accepted it (only an accepted sensor writes and corrects memory), and its latest reading; plus "
+            "the built-in variables (git state, Ollama, the wiki's freshness). `query` keeps those that mention it.",
+            {"query": {"type": "string"}}, []))
+        handlers["world_entities"] = lambda a: world_api.format_entities(world.entities(str(a.get("query") or "")))
+        specs.append(_tool(
+            "world_state",
+            "What a variable is now — read by its sensor, not remembered: the value, when it was observed, the "
+            "source, the commit behind it (or 'changed outside any commit'), and since when memory holds it; with "
+            "`as_of`, the observation that held on that date. Prefer this over remembered facts for versions, "
+            "counts, defaults and states a sensor reads.",
+            {"variable": variable, "as_of": date}, ["variable"]))
+        handlers["world_state"] = lambda a: world_api.format_state(
+            world.state(str(a["variable"]), as_of=parse_date(a.get("as_of")) if a.get("as_of") else None))
+        specs.append(_tool(
+            "world_history",
+            "A variable's value changes (as its accepted sensor observed them) and the events about it — law "
+            "violations, drift, discrepancies, outside changes — optionally between `since` and `until`.",
+            {"variable": variable, "since": date, "until": date}, ["variable"]))
+        handlers["world_history"] = lambda a: world_api.format_history(world.history(
+            str(a["variable"]), since=parse_date(a.get("since")) if a.get("since") else None,
+            until=parse_date(a.get("until")) if a.get("until") else None))
+        specs.append(_tool(
+            "world_laws",
+            "The rules over the world model's variables — the version files agree, a release gets its tag, a "
+            "decision's precondition — each with its check, whether a person accepted it, its last result and why. "
+            "`target`: a variable (the laws on it) or a law's id; empty = every law.",
+            {"target": {"type": "string"}}, []))
+        handlers["world_laws"] = lambda a: world_api.format_world_laws(world.laws(str(a.get("target") or "")))
 
     def call_tool(tool_name: str, args: dict) -> str:
         handler = handlers.get(tool_name)

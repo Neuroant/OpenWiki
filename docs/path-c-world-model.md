@@ -1103,6 +1103,23 @@ Today the hook injects the identity, up to 16 facts chosen by similarity and up 
 The slice takes at most a third of the budget — a starting point that C2 measures — and is skipped when the prompt
 touches nothing the model knows; the context is then exactly today's. Chore prompts still get nothing (v0.101).
 
+**As built (v0.128, C2.7; arc42 ADR-62).** `world.slice.WorldSlice`, handed to `context_for(…, world=)` by the inject
+hook when `[world] slice = true` — **off by default** until C2.11 has measured it against today's context. Only what a
+person accepted counts (decision 5): accepted bindings, the variables accepted laws read, accepted laws and decisions'
+preconditions. A prompt touches a variable when it names it (its sensor's id, the subject, a file it reads — the terms
+of §7.3's extractor), when its **value is being changed** (the line its sensor reads is uncommitted) or when a recalled
+fact is one its binding governs; a co-change law when the prompt names a file it watches, or when the working tree
+changed such a file and not yet its other side. Two signals of the sketch above were measured and dropped: the working
+tree's changed files as such — on this repository's working tree they put the context budget, the probes and the tab
+count into every prompt of a session that edited `project.py`, `memory.py` and `index.html` for other reasons — and
+BM25 over the variables' labels, whose single words matched nearly every sentence in §7.3's measurement. For what is
+touched the slice shows, after the identity: open events first, broken rules and drifted decisions, the variables'
+state (value, age, since when, the commit or "changed outside any commit" — skipped where the recalled facts already
+show the observation), then the rules and decisions that hold; a co-change rule touched by the working tree says what
+is still due ("— openwiki/cli.py changed, CLAUDE.md not yet"). Each line has an id that changes with what it says
+(`var:<binding>:<value>`, `law:<id>:<result>`, `event:<id>`), so the hook gives it once per stretch, a change again.
+Open predictions join with C3.
+
 ## 10. Twins, the MCP contract and Cognitive Substrate
 
 ### 10.1 One contract for every world model
@@ -1119,7 +1136,12 @@ Each environment is a twin behind the same small set of MCP verbs, so the agent 
 | `explain(event)` | candidate causes from laws and dependencies, with evidence |
 | `act(action, dry_run=true)` | only for twins that declare actions (§10.2) |
 
-OpenWiki would implement the repository twin inside `owiki mcp` (tool names open, §15). A twin is a world model as an
+OpenWiki would implement the repository twin inside `owiki mcp` (tool names: decision 10, §15).
+**As built (v0.128, C2.8):** the read verbs `entities`, `state`, `history` and `laws` as the MCP tools `world_entities`,
+`world_state` (now — the latest reading with its provenance and since when memory holds it — or `as_of`: the
+observation that held then), `world_history` (an accepted sensor's value changes and the events about it) and
+`world_laws`, read-only (`world.api.WorldReader`), and as `owiki world entities / state / history` for people;
+`predict`, `explain` and `act` come with C3 and C4. A twin is a world model as an
 entity in its own right: it observes its environment, keeps its state, knows its rules and answers questions about them
 — the cyber-physical entity this direction started from. OpenWiki is the client of every other twin, connecting to it as
 a running service by URL (§2.3, ADR-54): agents read twins through OpenWiki's world tools, and an action goes through
@@ -1312,6 +1334,12 @@ note per stage and in a measurements section (§18) created with C0's results.
   documents on request. On a copy of openwiki-dev the history proposed 10 conventions and the documents none (71 of 74
   candidates screened out, the rest restating readings); the release's own version bump raised an exogenous event that
   resolved itself when the second version file followed.
+- **Landed (v0.128, 2026-11-08):** the world slice (§9, as built there; arc42 ADR-62) — off by default until C2.11;
+  the read verbs as the `world_*` tools (§10.1, decision 10); the *Welt* tab (decision 15) — sensors with their reading,
+  status and dry run, accepted or revoked by a person there; laws with their result; events; the built-in variables.
+  On a copy of openwiki-dev the first slice was measured too broad (a changed file touched every variable read from
+  it) and narrowed to uncommitted values and pending co-changes; afterwards an unrelated prompt got only the pending
+  `cli-docs` reminder, 40 – 60 ms per prompt.
 
 ### C3 — Predict and verify changes
 - **Goal:** the model is judged by what it predicts — the full loop on the repository (§3.4).

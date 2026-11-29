@@ -289,9 +289,164 @@ function renderActiveTab() {
     renderAnalyse();
   } else if (state.tab === "entities") {
     renderEntities();
+  } else if (state.tab === "world") {
+    renderWorld();
   } else {
     renderDoc(state.tab);
   }
+}
+
+// -- Welt tab (Path C, C2.9 — decision 15) ------------------------------------------
+// What the sensors read, the rules over it and what the world model noticed. A person decides here (decision 5): a
+// sensor writes and corrects memory only once accepted, a law reports only once accepted, an event is resolved.
+
+const WORLD_RESULT = { holds: ["gilt", "conf"], violated: ["verletzt", "sup"], unknown: ["unbekannt", "fgt"] };
+const WORLD_STATUS = { accepted: ["angenommen", "conf"], "not accepted": ["nicht angenommen", "fgt"],
+                       changed: ["geändert seit Annahme", "kind"], proposed: ["vorgeschlagen", "plan"],
+                       rejected: ["abgelehnt", "fgt"], retired: ["zurückgezogen", "fgt"] };
+const WORLD_ORIGIN = { manifest: "openwiki.toml", decision: "Entscheidung", "co-change": "Git-Geschichte",
+                       document: "Dokument" };
+const worldState = { showResolved: false, timer: null };
+
+function worldBadge(map, key, title = "") {
+  const [label, cls] = map[key] || [key || "?", ""];
+  return `<span class="mem-badge ${cls}"${title ? ` title="${escapeHtml(title)}"` : ""}>${escapeHtml(label)}</span>`;
+}
+
+function worldAge(epoch) {
+  if (!epoch) return "";
+  const s = Math.max(0, Date.now() / 1000 - epoch);
+  if (s < 90) return "gerade eben";
+  if (s < 5400) return `vor ${Math.round(s / 60)} Min.`;
+  if (s < 129600) return `vor ${Math.round(s / 3600)} Std.`;
+  return `vor ${Math.round(s / 86400)} Tagen`;
+}
+
+function worldBtn(act, id, label, title, cls = "") {
+  return `<button class="care-btn world-btn${cls ? " " + cls : ""}" data-act="${act}" data-id="${escapeHtml(id)}" title="${escapeHtml(title)}">${label}</button>`;
+}
+
+function worldSensorsHtml(d) {
+  const rows = d.sensors.map((s) => {
+    const r = s.reading || {};
+    const ok = r.quality && r.quality !== "failed";
+    const value = ok ? `<b>${escapeHtml(String(r.rendered ?? ""))}</b>${r.quality === "partial" ? ` <span class="muted">(teilweise)</span>` : ""}`
+                     : `<span class="muted">${r.quality === "failed" ? escapeHtml(r.detail || "Lesefehler") : "noch nicht gelesen"}</span>`;
+    const commit = r.commit === "uncommitted" ? "außerhalb jedes Commits geändert" : (r.commit ? `seit ${escapeHtml(r.commit)}` : "");
+    const when = ok ? `<div class="muted">${[worldAge(r.time), escapeHtml(r.source || ""), commit].filter(Boolean).join(" · ")}</div>` : "";
+    const g = s.governed;
+    const dry = g == null ? `<span class="muted">—</span>`
+      : g.count === 0 ? `<span class="muted">regiert keine Fakten</span>`
+      : `<details><summary>regiert ${g.count} · <b>${g.differs}</b> abweichend</summary>${g.facts.length
+          ? g.facts.map((f) => `<div class="world-fact">≠ ${escapeHtml(`${f.subject} ${f.predicate} ${f.object}`)}${f.valid_from ? ` <span class="mem-when">${memDate(f.valid_from)}</span>` : ""}</div>`).join("")
+          : `<div class="muted">keiner weicht ab</div>`}</details>`;
+    const act = !d.writable ? "" : s.acceptance === "accepted"
+      ? worldBtn("revoke", s.id, "zurücknehmen", "Der Sensor wird dann nur noch gelesen, nie geschrieben", "secondary")
+      : worldBtn("accept", s.id, "annehmen", g && g.differs
+          ? `Annehmen: der Sensor schreibt dann, was er liest, und schließt ${g.differs} abweichende Fakten (sie bleiben als Geschichte)`
+          : "Annehmen: der Sensor schreibt dann, was er liest");
+    return `<tr><td><code>${escapeHtml(s.id)}</code><div class="muted">${escapeHtml(s.label)} · ${escapeHtml(s.type)} ${escapeHtml(s.target || "")}${s.slow ? " · langsam" : ""}</div></td>
+      <td>${value}${when}</td><td>${worldBadge(WORLD_STATUS, s.acceptance)}</td><td>${dry}</td><td class="world-act">${act}</td></tr>`;
+  }).join("");
+  return `<h3>Sensoren und Variablen <span class="muted">· ${d.sensors.length}</span></h3>
+    <p class="muted">Ein Sensor liest einen Wert aus der Umgebung. Er schreibt ihn ins Gedächtnis und schließt die Erinnerungen, die etwas anderes behaupten, erst, wenn ein Mensch seinen Probelauf annimmt.</p>
+    <table class="eval-table world-table"><thead><tr><th>Sensor</th><th>Wert</th><th>Status</th><th>Probelauf</th><th></th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+function worldLawsHtml(d) {
+  if (!d.laws.length) return `<h3>Gesetze</h3><p class="muted">Keine — <code>[[world.laws]]</code> in openwiki.toml deklariert sie, <code>owiki world propose</code> schlägt welche aus der Git-Geschichte vor.</p>`;
+  const rows = d.laws.map((l) => {
+    const res = l.last_result ? worldBadge(WORLD_RESULT, l.last_result, l.detail || "") : `<span class="muted">noch nicht geprüft</span>`;
+    const trust = l.health && l.health !== "ok" ? `<div class="muted">nicht vertrauenswürdig: ${escapeHtml(l.health)}</div>` : "";
+    let act = "";
+    if (d.writable && (!l.health || l.health === "ok")) {
+      if (l.status === "accepted") act = worldBtn("revoke", l.id, "zurücknehmen", "Das Gesetz wird dann nur noch geprüft, es meldet nichts", "secondary");
+      else if (l.status === "proposed" || l.status === "changed")
+        act = worldBtn("accept", l.id, "annehmen", "Annehmen: ein Verstoß wird dann zum Ereignis")
+            + (l.origin !== "manifest" ? worldBtn("reject", l.id, "ablehnen", "Ablehnen: wird nicht wieder vorgeschlagen", "secondary") : "");
+    }
+    return `<tr><td><code>${escapeHtml(l.id)}</code><div class="muted">${escapeHtml(l.text || "")}</div>${trust}</td>
+      <td><code>${escapeHtml(l.check || "")}</code></td><td>${escapeHtml(WORLD_ORIGIN[l.origin] || l.origin || "")}</td>
+      <td>${worldBadge(WORLD_STATUS, l.status)}</td><td>${res}${l.last_checked ? `<div class="muted">${worldAge(l.last_checked)}</div>` : ""}</td>
+      <td class="world-act">${act}</td></tr>`;
+  }).join("");
+  return `<h3>Gesetze <span class="muted">· ${d.laws.length}</span></h3>
+    <p class="muted">Regeln über die Variablen. Jedes muss an einem eingepflanzten Verstoß scheitern, bevor es zählt, und meldet erst, wenn ein Mensch es annimmt.</p>
+    <table class="eval-table world-table"><thead><tr><th>Gesetz</th><th>Prüfung</th><th>Herkunft</th><th>Status</th><th>Ergebnis</th><th></th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+function worldEventsHtml(d) {
+  const open = d.events.filter((e) => e.resolved_at == null);
+  const done = d.events.filter((e) => e.resolved_at != null);
+  const row = (e, act) => `<div class="care-row" data-id="${escapeHtml(e.id)}"><span class="care-fact">${worldBadge(Object.fromEntries(Object.entries(CARE_EVENT).map(([k, v]) => [k, [v[0], "kind"]])), e.kind, (CARE_EVENT[e.kind] || ["", ""])[1])} ${escapeHtml(e.detail || "")} <span class="mem-when">${memDate(e.at)}</span>${e.resolved_at ? ` <span class="muted">— erledigt ${memDate(e.resolved_at)}: ${escapeHtml(e.resolution || "")}</span>` : ""}</span>
+    <span class="care-act">${act}</span></div>`;
+  const openHtml = open.length
+    ? `<div class="care-list">${open.map((e) => row(e, d.writable ? worldBtn("resolve", e.id, "erledigt", "als erledigt markieren — es bleibt als Geschichte") : "")).join("")}</div>`
+    : `<p class="muted">Keine offenen Ereignisse.</p>`;
+  const doneHtml = done.length
+    ? `<details${worldState.showResolved ? " open" : ""} id="world-done"><summary>${done.length} erledigte</summary><div class="care-list">${done.map((e) => row(e, "")).join("")}</div></details>` : "";
+  return `<h3>Ereignisse <span class="muted">· ${open.length} offen</span></h3>${openHtml}${doneHtml}`;
+}
+
+function worldHtml(d) {
+  const accepted = d.sensors.filter((s) => s.acceptance === "accepted").length;
+  const lawsAccepted = d.laws.filter((l) => l.status === "accepted").length;
+  const open = d.events.filter((e) => e.resolved_at == null).length;
+  const chips = [
+    `<span class="mem-chip">Umgebungen <b>${d.environments.length}</b></span>`,
+    `<span class="mem-chip">Sensoren <b>${d.sensors.length}</b> · angenommen <b>${accepted}</b></span>`,
+    `<span class="mem-chip">Gesetze <b>${d.laws.length}</b> · angenommen <b>${lawsAccepted}</b></span>`,
+    `<span class="mem-chip">offene Ereignisse <b>${open}</b></span>`,
+    `<span class="mem-chip" title="[world] slice in openwiki.toml: der Weltausschnitt im Gedächtniskontext jeder Anfrage">Weltausschnitt <b>${d.slice ? "an" : "aus"}</b></span>`].join("");
+  const envs = d.environments.map((e) => `<div><b>${escapeHtml(e.name)}</b> <span class="muted">${escapeHtml(e.kind)} · ${escapeHtml(e.where || "")}</span></div>`).join("");
+  const problems = d.problems.length ? `<div class="world-problems">${d.problems.map((x) => `<div>⚠ ${escapeHtml(x)}</div>`).join("")}</div>` : "";
+  const builtins = `<details><summary>Eingebaute Variablen · ${d.builtins.length}</summary><p class="muted">Ohne Annahme gelesen — sie schreiben keinen Fakt; Gesetze und die Übergabe lesen sie.</p>${d.builtins.map((b) => `<div><code>${escapeHtml(b.name)}</code> <span class="muted">${escapeHtml(b.description)}</span></div>`).join("")}</details>`;
+  const note = d.writable ? "" : `<p class="muted">Nur lesend — der Server läuft mit <code>--dry-run</code>.</p>`;
+  return `<div class="mem-head"><strong>Welt</strong>
+      <button class="care-btn secondary" id="world-read" title="die schnellen Sensoren jetzt lesen (langsame wie pytest nur beim Beobachten)">jetzt lesen</button></div>
+    <p class="muted">Was die Sensoren lesen, welche Regeln darüber gelten und was das Weltmodell bemerkt hat${d.read ? " — gerade gelesen, nirgends gespeichert" : " — die zuletzt gespeicherten Messwerte"}. Vorhersagen (C3) und Zwillinge (C2.13) kommen hinzu.</p>
+    <div class="mem-chips">${chips}</div>${envs}${problems}${note}
+    ${worldEventsHtml(d)}${worldSensorsHtml(d)}${worldLawsHtml(d)}${builtins}`;
+}
+
+async function renderWorld(read = false) {
+  const content = $("#content");
+  content.innerHTML = `<p class="muted">Wird geladen…</p>`;
+  let d;
+  try {
+    d = await getJSON("/api/world" + (read ? "?read=1" : ""));
+  } catch (e) {
+    content.innerHTML = `<p class="muted">Fehler: ${escapeHtml(e.message)}</p>`;
+    return;
+  }
+  if (state.tab !== "world") return;           // switched away meanwhile
+  if (!d.enabled) {
+    content.innerHTML = `<div class="mem-head"><strong>Welt</strong></div><p class="muted">${escapeHtml(d.reason || "Das Weltmodell ist aus.")}</p>`;
+    return;
+  }
+  content.innerHTML = worldHtml(d);
+  wireWorld();
+}
+
+function wireWorld() {
+  const content = $("#content");
+  $("#world-read")?.addEventListener("click", () => renderWorld(true));
+  $("#world-done")?.addEventListener("toggle", (e) => { worldState.showResolved = e.target.open; });
+  content.querySelectorAll(".world-btn[data-act]").forEach((btn) => btn.addEventListener("click", async () => {
+    const { act, id } = btn.dataset;
+    if (act === "accept" && btn.title && !confirm(`${btn.title}. Fortfahren?`)) return;
+    btn.disabled = true;
+    try {
+      const d = await postJSON("/api/world/act", { action: act, ids: [id] });
+      const queued = (d.queued || []).length;
+      btn.closest("td, .care-act").innerHTML = `<span class="mem-badge in">${queued ? `eingereiht${d.folding ? "" : " · beim nächsten Schreibdurchlauf"}` : "erledigt"}</span>`;
+      clearTimeout(worldState.timer);
+      worldState.timer = setTimeout(() => { if (state.tab === "world") renderWorld(); }, queued && d.folding ? 9000 : 600);
+    } catch (e) {
+      btn.disabled = false;
+      alert(`Fehler: ${e.message}`);
+    }
+  }));
 }
 
 // -- System / observability tab ---------------------------------------------
@@ -1216,7 +1371,9 @@ function careWorldHtml(d, queued, w) {
       `${escapeHtml(l.text || l.id)}${l.kind === "co-change" || !l.check ? "" : ` <code>${escapeHtml(l.check)}</code>`} <span class="mem-badge" title="${escapeHtml(l.detail || "das Ergebnis jetzt")}">${LAW_RESULT[l.last_result] || "?"}</span> <span class="muted">${escapeHtml(l.origin === "manifest" ? "openwiki.toml" : l.origin === "document" ? "aus einem Dokument" : l.origin === "co-change" ? "aus der Git-Geschichte" : l.origin || "")}</span>`,
       [["accept-law", "annehmen", "", "annehmen — ein Verstoß wird dann zum Ereignis"],
        ...(l.origin !== "manifest" ? [["reject-law", "ablehnen", "secondary", "ablehnen — wird nicht wieder vorgeschlagen"]] : [])], queued, w)).join("")}</div>` : "";
-  return events + review;
+  const link = (evs.length || laws.length)
+    ? `<p class="muted"><a href="#" class="world-link">→ Sensoren, Gesetze und Ereignisse im Welt-Tab</a></p>` : "";
+  return events + review + link;
 }
 
 function careHtml(d) {
@@ -1290,6 +1447,7 @@ function wireCare() {
   careState.offset = 0;
   box.addEventListener("click", (e) => {
     const t = e.target;
+    if (t.closest(".world-link")) { e.preventDefault(); return activateTab("world"); }
     if (t.closest("#care-prev")) { careState.offset = Math.max(0, careState.offset - careState.limit); return loadCare(); }
     if (t.closest("#care-next")) { careState.offset += careState.limit; return loadCare(); }
     if (t.closest("#care-forget-all")) {

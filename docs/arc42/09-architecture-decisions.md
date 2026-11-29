@@ -82,6 +82,7 @@
 | [59](#adr-59) | One registry for the graph's tables: what a rebuild keeps and the export carries is declared once | Accepted (v0.126); refines [ADR-16](#adr-16) | Q4, correctness |
 | [60](#adr-60) | Events are few and first-class: one open per key, resolved by the world or by a person | Accepted (v0.127); applies [ADR-56](#adr-56), [ADR-58](#adr-58) | correctness, Q5 |
 | [61](#adr-61) | Laws are proposed from the git history; from documents only on request — measured | Accepted (v0.127); applies [ADR-48](#adr-48), [ADR-58](#adr-58) | correctness |
+| [62](#adr-62) | The world slice: the world's state for what a prompt touches, in a third of the budget — off until measured | Accepted (v0.128); applies [ADR-56](#adr-56) – [ADR-61](#adr-61) next to [ADR-57](#adr-57) | relevance, correctness |
 
 ---
 
@@ -1417,6 +1418,37 @@ decisions 5 and 13 of `path-c-world-model.md` §15)*
   co-change proposal may carry exceptions from its history (16 of 17), shown in its dry run; the model's candidates
   vary between runs even at temperature 0.
 
+### ADR-62
+**The world slice: the world's state for what a prompt touches, in a third of the budget — off until measured.**
+*(2026-11-08, v0.128; applies [ADR-56](#adr-56) – [ADR-61](#adr-61) at read time next to [ADR-57](#adr-57)'s overlay;
+keeps [ADR-35](#adr-35) and [ADR-43](#adr-43); `path-c-world-model.md` §9)*
+- **Context:** the overlay corrects a recalled fact a sensor contradicts (ADR-57), but a prompt about the release, the
+  test count or a file a rule watches gets the world's state only if a remembered fact about it happens to be recalled;
+  the laws, events and decisions of C2 reach a person (the Pflege panel, the *Welt* tab) and not the agent. WM §9
+  planned a slice of the world model for what a prompt touches, at most a third of the context budget.
+- **Decision:** (1) `world.slice.WorldSlice`, handed to `context_for(…, world=)`: what is touched goes after the
+  identity with its observed state (value, age, the commit or "changed outside any commit"), the accepted laws with
+  their result, the open events and the decisions resting on it — open events first, then what broke, the state, what
+  holds — in at most a third of the budget left; facts and themes get the rest; nothing touched → the context is
+  exactly today's. (2) **Touched** = a variable the prompt names (its sensor's id, the subject, a file it reads), whose
+  value is being changed (the line its sensor reads is uncommitted), or whose binding governs a recalled fact; a
+  co-change law whose watched file the prompt names, or which the working tree changed without its other side — then
+  the line says what is still due. (3) Only what a person accepted (decision 5). (4) Each line has an id that changes
+  with what it says, so the hook gives it once per stretch (ADR-43). (5) **Off by default** (`[world] slice`) until
+  C2.11 has measured it against today's context — the C2 stop rule keeps a slice that loses off. The read verbs
+  (`world_*`, decision 10) let an agent ask for the rest.
+- **Alternatives:** every changed file of the working tree as a touch — measured: on this repository's working tree it
+  put the context budget, the probes and the tab count into every prompt of a session that edited `project.py`,
+  `memory.py` and `index.html` for other reasons; BM25 over the variables' labels — their single words matched nearly
+  every sentence in C2.4's measurement; the slice on by default — the context changes on every prompt before anyone
+  has measured whether it helps; the variables of a touched law shown too — the rule's own detail says what it read.
+- **Consequences:** + On a copy of openwiki-dev with everything accepted, a release prompt got the release,
+  `version-in-code`, `release-tagged` and the `cli-docs` reminder ("openwiki/cli.py changed, CLAUDE.md not yet" — true
+  at that moment), 14 facts instead of 16; an unrelated prompt got only that reminder; 40 – 60 ms per prompt with
+  `git status`. − Whether the slice beats today's context at equal size is open until C2.11; the reminder repeats once
+  per stretch for as long as the working tree keeps the change; a value the sensor hasn't read since it changed isn't
+  seen as being changed until the next reading.
+
 ---
 *Chapter complete. The Path-B agent-memory direction landed via ADR-14/15/16/17/18/19; the graph then
 deepened (ADR-22 typed relations + relation-aware GraphRAG, ADR-23 entity resolution), gained
@@ -1451,5 +1483,5 @@ ADR-56 lets an accepted sensor's observation outrank memory's beliefs in the fac
 at read time and turns the world model on for code projects; ADR-58 makes laws declarative checks proven on a planted
 violation and accepted by a person, and ADR-59 declares the graph's tables in one registry; ADR-60 turns what the laws
 and the authority rule notice into events — one open per key, resolved by the world or by a person — and ADR-61
-proposes laws from the git history, from documents only on request. New significant decisions should be appended here
-with the next id.*
+proposes laws from the git history, from documents only on request; ADR-62 gives the agent the world's state for what a
+prompt touches — off until measured. New significant decisions should be appended here with the next id.*

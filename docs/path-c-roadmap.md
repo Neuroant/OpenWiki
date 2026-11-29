@@ -51,7 +51,7 @@ to the Ableton twin's review (`docs/Digital_Twin_Review.md` in `G:\Antigravity\a
 | **M** — measurement harness | replay real prompts at their own time, in the repository; one guard command | — | ☑ M.1 – M.3 | v0.122.0 (M.1); M.2 and M.3 with C1's first release, v0.123 |
 | **C0** — inventory | is enough of the memory observable to build C1? | M.1 | ☑ **go** (2026-11-07) | docs only |
 | **C1** — observe, don't remember | observable state right by construction | C0 go ✓; decisions 5, 13 ✓ | ☑ (C1.12 derived from the id; C1.13 in part — the rest is C2.14) | v0.123.0 – v0.125.0 |
-| **C2** — laws, drift, world slice | rules and decisions checkable; context built around what a prompt touches | C1 exit ✓; decisions 10, 14, 15 ✓ | ◐ C2.1 – C2.6, C2.14 ☑ | v0.126.0, v0.127.0; v0.128 – v0.129 |
+| **C2** — laws, drift, world slice | rules and decisions checkable; context built around what a prompt touches | C1 exit ✓; decisions 10, 14, 15 ✓ | ◐ C2.1 – C2.9, C2.14 ☑ | v0.126.0 – v0.128.0; v0.129 |
 | **C3** — predict and verify | the full loop on the repository | C2 exit; decisions 4, 8, 9 | ☐ | v0.130 – v0.132 |
 | **P** — playground prerequisites | the Ableton twin safe and trustworthy enough to play with | — (parallel; Ableton repository) | ☐ | Ableton releases |
 | **L** — language-model routing | the hybrid approach: a cloud model per task where really needed | decision 6 (parallel; before the first cloud use) | ☐ | with its first use |
@@ -61,8 +61,10 @@ to the Ableton twin's review (`docs/Digital_Twin_Review.md` in `G:\Antigravity\a
 **Next actions:** a person accepts openwiki-dev's bindings (`owiki world status`, then `owiki world accept ID`) and
 schedules the loop (`owiki schedule install --task world-observe`), accepts the laws worth keeping (`owiki world
 laws`, then `owiki world accept ID`) and reviews the co-change proposals (`owiki world propose`, then `accept` /
-`reject` — or the Pflege panel); then C2's v0.128 — the world slice, the world tools, the *Welt* tab (C2.7 – C2.9).
-v0.127 landed on 2026-11-08: events, decisions with their preconditions, law proposals and their review (§8). v0.126
+`reject` — or the Pflege panel, or the *Welt* tab); then C2's v0.129 — the twin client, the playground's laws and the
+measurement (C2.10 – C2.13), which decides whether the world slice goes on by default. v0.128 landed on 2026-11-08:
+the world slice (off by default), the `world_*` tools, the *Welt* tab (§8). v0.127 landed on 2026-11-08: events,
+decisions with their preconditions, law proposals and their review (§8). v0.126
 landed on 2026-11-08: the table registry, variables, laws, built-in variables (§8).
 C1 closed with v0.125 on 2026-11-08: the read-time overlay, the observed state in the handoff, the measurement —
 stale governed facts in the replayed prompts 15.1 % → 0.5 – 1.2 %, the exit holds, so the world model is on by
@@ -290,9 +292,9 @@ Pflege panel.
 | **C2.4 — law extraction and review** | Candidate laws from documents: a pattern prefilter (WM §7.3), one local-model call per candidate page, variables resolved against `Variable` nodes and entities; candidates reviewed in the Pflege panel ("Gesetze prüfen": accept / reject); an accepted law gets its planted-violation fixture. | `openwiki/world/laws.py`, `web/server.py`, `web/static/app.js` | extraction with a fake chat; review endpoints | M | ☑ (proposals from the co-change history by default; from documents opt-in — none of 74 candidates on this repository's docs was a law, ADR-61) |
 | **C2.5 — decisions with preconditions** | `wiki_remember` accepts `depends_on` (variables); the observed values of the variables a decision names are recorded with it; a change raises a drift event (WM §7.4). | `mcp_server.py`, `graph/store.py` | precondition snapshot, drift | S | ☑ (named variables only — none taken automatically) |
 | **C2.6 — events** | Discrepancy, violation, drift, exogenous (only when an outside change breaks a law or a decision), contested (WM §8.3); raised at fold; shown in the Pflege panel and the handoff brief's "what changed since"; resolvable by a person. | `graph/store.py`, `handoff.py`, `web/` | each kind; resolution | M | ☑ (raised by the observe pass and the merge; ADR-60) |
-| **C2.7 — the world slice** | `context_for` assembles the touched variables — file paths and identifiers in the prompt, the working tree's changes, BM25 over variable labels, the recalled facts' subjects — with their state, laws, open events and the decisions about them, in at most a third of the budget; skipped when nothing touched is known (WM §9). | `graph/store.py`, `graph/memory.py` (`assemble_context`) | assembly, budget, the fallback is today's context | M | ☐ |
-| **C2.8 — read-only world tools** | The contract's read verbs (WM §10.1) — `entities`, `state`, `history`, `laws` — as MCP tools (names: decision 10). | `mcp_server.py` | `MCPStdioServer.handle` with fakes | S | ☐ |
-| **C2.9 — the web UI** | Variables with their values and age, laws with their status, open events — as a *Welt* tab or as panels in Gedächtnis (decision 15). | `web/` | `test_web.py` round-trips; a Playwright check | M | ☐ |
+| **C2.7 — the world slice** | `context_for` assembles the touched variables — file paths and identifiers in the prompt, the working tree's changes, BM25 over variable labels, the recalled facts' subjects — with their state, laws, open events and the decisions about them, in at most a third of the budget; skipped when nothing touched is known (WM §9). | `graph/store.py`, `graph/memory.py` (`assemble_context`) | assembly, budget, the fallback is today's context | M | ☑ (off by default until C2.11; touched by names, files, an uncommitted value and governed facts — not by any changed file, nor BM25 over labels: ADR-62) |
+| **C2.8 — read-only world tools** | The contract's read verbs (WM §10.1) — `entities`, `state`, `history`, `laws` — as MCP tools (names: decision 10). | `mcp_server.py` | `MCPStdioServer.handle` with fakes | S | ☑ (+ `owiki world entities / state / history`) |
+| **C2.9 — the web UI** | Variables with their values and age, laws with their status, open events — as a *Welt* tab or as panels in Gedächtnis (decision 15). | `web/` | `test_web.py` round-trips; a Playwright check | M | ☑ (a *Welt* tab: sensors with their dry run, accept / revoke; laws; events) |
 | **C2.10 — the playground's laws** | Needs P.1, P.2, P.4, P.6, P.7 and C2.13. A dedicated `ableton-playground` project (sources: the Ableton 12 manual; the Live set as `[[environments]] kind = "twin"`, reached at its running MCP server's URL — OpenWiki its client, never its host, WM §2.3, ADR-54); the `twin` sensor type reads the Ableton twin through its `state` verb; its Production Constitution as laws; planted violations (a fader above unity, a value outside its range) raise events here, and its interlocks refuse the write there. | `openwiki/world/sensors.py` (`twin`), the Ableton repository | the `twin` type against a fake contract | M | ☐ |
 | **C2.11 — measure** | Planted drifts on a scratch copy (a changed constant, a desynchronized version pair, a changed GPU, an untagged release): at least 9 of 10 detected; false alarms in real use at most one a week; the world slice against today's context at equal size on replayed prompts that touch a governed variable (paired, blind judge); time to detect; the playground's planted violations. | WM §18.3 | — | M | ☐ |
 | **C2.12 — docs and releases** | As §4; an ADR for declarative laws with planted-violation fixtures. | docs | — | S | ☐ |
@@ -301,8 +303,8 @@ Pflege panel.
 
 **Releases (planned):** ~~v0.126 — schema, variables, generic checkers, the handoff's probes (C2.1 – C2.3, C2.14)~~
 (landed); ~~v0.127 — law extraction and
-review, decisions with preconditions, events (C2.4 – C2.6)~~ (landed); v0.128 — the world slice, the world tools, the UI (C2.7 –
-C2.9); v0.129 — the twin client, the playground's laws and the measurement (C2.10 – C2.13).
+review, decisions with preconditions, events (C2.4 – C2.6)~~ (landed); ~~v0.128 — the world slice, the world tools, the UI (C2.7 –
+C2.9)~~ (landed); v0.129 — the twin client, the playground's laws and the measurement (C2.10 – C2.13).
 **Landed:** v0.126 on 2026-11-08 (C2.1 – C2.3, C2.14) — **the table registry** (`openwiki/graph/schema.py`, arc42
 ADR-59): every node and rel table declared once with its standing; the builder creates the schema from it, `GraphStore`
 creates the world tables lazily on older graphs, B0's snapshot keeps every authoritative table across a rebuild (the
@@ -359,6 +361,33 @@ version bump raised an *exogenous* event (`pyproject.toml` ahead of `__version__
 when `__init__.py` followed; a decision recorded with `depends_on: ["context-budget"]` became `decision:…
 context_budget == 3000`, holding; the Pflege panel listed the event and the proposals, and its buttons landed through
 the fold worker (write lock 0.1 s). 920 tests; the guards (M.2) on the release code: all five green, LoCoMo's 199 contexts unchanged (J 65.1 %, as recorded).
+**Landed:** v0.128 on 2026-11-08 (C2.7 – C2.9) — **the world slice** (C2.7, `openwiki/world/slice.py`, arc42 ADR-62): with
+`[world] slice = true` the memory context gives what a prompt touches of the world model — the observed state (value,
+age, the commit behind it or "changed outside any commit"), the accepted laws with their last result, the open events
+and the decisions that rest on it — after the identity, in at most a third of the budget left, each line once per
+stretch; nothing when the prompt touches nothing the model knows, so the context is then exactly today's. A prompt
+touches a variable when it names it (its sensor's id, the subject, a file it reads), when its value is being changed
+(the line its sensor reads is uncommitted) or when a recalled fact is one its binding governs; it touches a co-change
+law when it names a file the law watches, or when the working tree changed such a file and not yet its other side ("—
+openwiki/cli.py changed, CLAUDE.md not yet"). Only what a person accepted counts (decision 5). Off by default until
+C2.11 has measured it (the C2 stop rule); `owiki context --slice` and the web UI's hook preview show it. **The read
+verbs** (C2.8, `openwiki/world/api.py`, decision 10): `world_entities`, `world_state` (now, or `as_of` — the
+observation that held then), `world_history` (value changes and events) and `world_laws` as MCP tools, and `owiki
+world entities / state / history` for people. **The *Welt* tab** (C2.9, decision 15): the environments; every sensor
+with its latest reading, its status and its dry run (the governed facts that differ), accept / revoke by a person
+(the confirmation names what accepting closes); the laws with check, origin, status and result (accept, reject,
+revoke); the events (resolve); the built-in variables; "jetzt lesen" reads the fast sensors without storing; the
+Pflege panel links into it. A person's decisions reach the server as JSON only (`/api/world/act`, the maintenance and
+approval endpoints — 415 otherwise), so a cross-site form can't send one. **Measured** on a copy of openwiki-dev with
+every sensor and law accepted and the slice on: the first slice put the context budget, the probes and the tab count
+into every prompt of this session — `project.py`, `memory.py` and `index.html` were changed for other reasons — so a
+changed file no longer touches a variable, only an uncommitted value does; the co-change rule `cli-docs` became a
+reminder only while its other side is still due. Afterwards, five real prompts: the release prompt got the release,
+`version-in-code`, `release-tagged` and the `cli-docs` reminder (true — `cli.py` changed, `CLAUDE.md` not yet; 14 facts
+instead of 16), the others only that reminder, a PDF-parser prompt nothing else; 40 – 60 ms per prompt (`git status`
+included). The read verbs answered through `owiki mcp` (13 tools); the *Welt* tab rendered 8 sensors and 3 laws, and
+its revoke / accept round trip worked. 937 tests; the guards (M.2) on the release code: all five green (temporal 13/13, poisoning 0/5 leaks and 8/8 kept,
+cue-trigger 8/8, cross-session 8/8), LoCoMo's 199 contexts unchanged (J 65.1 %, as recorded).
 **Exit:** WM §12's C2 exit.
 
 ## 9. Phase C3 — Predict and verify
@@ -506,6 +535,7 @@ The open decisions of WM §15, and the phase that cannot start without them:
 | 2026-10-24 | L | Hybrid language models decided (ADR-52): track L added; decision 6 narrowed to the choice of providers | — |
 | 2026-10-24 | C1, C2, C3 | The project concept checked against Path C (WM §2.3, ADR-53): environments as a third input class; work packages C1.2 and C1.5 widened, C1.12, C1.13 and C3.9 added, C2.1, C2.10 and C3.1 widened | — |
 | 2026-10-24 | — | Deployment reviewed against Path C; two fixes landed at once: the global `owiki` reinstalled as an editable pipx install of the checkout (the old v0.45 one, older than B0, removed), and `docker-compose.yml` publishing on `127.0.0.1` only (`1b12eff`) | — |
+| 2026-11-08 | C2 | v0.128: the world slice (C2.7, ADR-62 — off by default until C2.11; a variable touched by its name, an uncommitted value or a governed recalled fact, a co-change law by a named file or a pending change; at most a third of the budget, once per stretch), the read verbs (C2.8 — `world_entities / state / history / laws`, `owiki world entities / state / history`), the *Welt* tab (C2.9 — sensors with their dry run, accept / revoke, laws, events); a person's decisions JSON only | C2.7 – C2.9 ☑ |
 | 2026-11-08 | C2 | v0.127: events (C2.6, ADR-60 — discrepancy, violation, drift, exogenous, contested; one open per key, resolved by the world or a person), decisions with their preconditions (C2.5, `wiki_remember(depends_on)` → an accepted precondition law), law proposals and their review (C2.4, ADR-61 — from the co-change history with ADR-48's rules; from documents opt-in: none of 74 candidates on this repository's docs was a law, a positive control 3/3; `owiki world propose / reject / events / resolve`, the Pflege panel); an uncommitted change dated from when it was first read | C2.4 – C2.6 ☑ |
 | 2026-11-08 | C2 | v0.126: the table registry (ADR-59; the new tables in B0's snapshot and in `--full` as decision 14 says), variables (C2.2), laws (C2.3, ADR-58 — a whitelisted expression language, planted violations, proposed until a person accepts them, co-change rules; `owiki world laws`), built-in variables for the handoff and the laws (C2.14); openwiki-dev's first three laws proposed, all holding | C2.1 – C2.3, C2.14 ☑ |
 | 2026-11-08 | C2 | Gate passed: the user decided 10 (a `world_*` tool family: `world_entities` / `state` / `history` / `laws`), 14 (the new tables travel in COGX as standard record kinds with `metadata.openwiki` — variables as entities, laws and events as memories; the default export adds only accepted laws) and 15 (a *Welt* tab, the Pflege panel keeping what needs a person) | C2 started |

@@ -977,6 +977,131 @@ class WikiWebApp:
                 folding = False
         return {"action": action, "queued": ids, "folding": folding}
 
+    # -- the Welt tab (Path C, C2.9 — decision 15) -------------------------------------------------------------
+
+    def _world_project(self):
+        project = self.project
+        if project is None:
+            return None, "no project — the world model belongs to a project (openwiki.toml)"
+        if not project.memory_enabled:
+            return None, "Wiki mode — the world model needs [memory] enabled"
+        if not project.world_enabled:
+            return None, "the world model is off ([world] enabled = false)"
+        return project, ""
+
+    def world_info(self, read: bool = False) -> dict:
+        """The Welt tab: the environments; every sensor with its latest reading (``read``: the fast ones read now,
+        written nowhere), whether a person accepted it and its dry run — the current facts it governs, agreeing,
+        differing or unclear; the built-in variables; every law with its status and last result; the events, open
+        ones first. Read-only. ``{"enabled": False, "reason"}`` outside a world-model project."""
+        project, why = self._world_project()
+        if project is None:
+            return {"enabled": False, "reason": why}
+        from ..world.api import WorldReader
+        from ..world.bindings import load_world
+        from ..world.builtin import BUILTIN
+        from ..world.observe import _ago, read_accepted, read_cache
+        from ..world.sensors import Reading, read as read_sensor
+        from ..world.status import world_report
+        world, now = load_world(project), int(time.time())
+        cache = read_cache(project.state_dir)
+        host = project.setting("models", "host", "http://localhost:11434")
+        readings = {}
+        for b in world.bindings:
+            entry = cache.get(b.id) or {}
+            if read and not b.slow:
+                env = world.environment(b.environment)
+                readings[b.id] = read_sensor(b.id, b.type, b.params, root=env.root if env else None, host=host)
+            elif entry:
+                readings[b.id] = Reading(b.id, entry.get("value"), int(entry.get("time") or 0),
+                                         quality=entry.get("quality") or "complete",
+                                         changed_at=entry.get("changed_at"), source=entry.get("source") or "",
+                                         detail=entry.get("detail") or "", commit=entry.get("commit") or "")
+        facts = None
+        if self.graph is not None:
+            try:
+                facts = [f for f in self.graph.list_assertions(limit=10 ** 9) if f.get("status") == "current"]
+            except Exception:
+                facts = None
+        report = world_report(world, readings, facts, accepted=read_accepted(project.state_dir))
+        by_id = {b.id: b for b in world.bindings}
+        sensors = []
+        for row in report["sensors"]:
+            b, gov = by_id[row["id"]], row.get("governed")
+            reading = row.get("reading") or {}
+            sensors.append(dict(row, label=b.variable()["label"], variable=f"sensor:{b.id}",
+                                paths=b.variable()["paths"], kind=b.variable()["kind"],
+                                age=_ago(max(0, now - int(reading["time"]))) if reading.get("time") else None,
+                                governed=None if gov is None else {
+                                    "count": len(gov["facts"]), "differs": gov.get("differs", 0),
+                                    "agrees": gov.get("agrees", 0), "unclear": gov.get("unclear", 0),
+                                    "facts": [f for f in gov["facts"] if f.get("verdict") == "differs"][:20]}))
+        events = []
+        if self.graph is not None:
+            try:
+                events = self.graph.events(limit=100)
+            except Exception:
+                events = []
+        events.sort(key=lambda e: (e.get("resolved_at") is not None, -(e.get("at") or 0)))
+        return {"enabled": True, "slice": project.world_slice, "writable": not self.dry_run, "read": read,
+                "environments": report["environments"], "sensors": sensors, "facts_read": report["facts_read"],
+                "builtins": [{"name": n, "description": d} for n, d in BUILTIN.items()],
+                "laws": WorldReader(project, self.graph).laws()["laws"], "events": events,
+                "problems": report["problems"]}
+
+    WORLD_ACTIONS = ("accept", "revoke", "reject", "resolve")
+
+    def world_act(self, action: str, ids) -> dict:
+        """A person's decision in the Welt tab (decision 5): ``accept`` a sensor's dry run or a law, ``revoke`` it,
+        ``reject`` a proposed law, ``resolve`` an event. A sensor's acceptance records the dry run the tab showed (the
+        cached readings) and is pinned to its fingerprint, as ``owiki world accept``; laws held in the graph and
+        events go through the journal (``memory_maintain``). ``ValueError`` for bad input; ``RuntimeError`` in a dry
+        run or outside a world-model project."""
+        if action not in self.WORLD_ACTIONS:
+            raise ValueError(f"unknown action {action!r} (one of {', '.join(self.WORLD_ACTIONS)})")
+        ids = [str(i).strip() for i in (ids or []) if str(i).strip()]
+        if not ids:
+            raise ValueError("name the sensors, laws or events (ids)")
+        project, why = self._world_project()
+        if project is None:
+            raise RuntimeError(why)
+        if self.dry_run:
+            raise RuntimeError("dry run: nothing is changed")
+        if action == "resolve":
+            return dict(self.memory_maintain("resolve-event", ids), action=action)
+        from ..world.bindings import load_world
+        from ..world.observe import LAW_KEY, accept, revoke
+        world = load_world(project)
+        bindings = {b.id: b for b in world.bindings}
+        declared = {law.id for law in world.laws}
+        sensors = [bindings[i] for i in ids if i in bindings]
+        laws = [i for i in ids if i not in bindings]
+        out: dict = {"action": action, "sensors": [], "laws": [], "queued": [], "folding": False}
+        if action == "accept":
+            if sensors:
+                seen = {s["id"]: s.get("governed") or {} for s in self.world_info()["sensors"]}
+                accept(project.state_dir, sensors, {b.id: {"governed": seen.get(b.id, {}).get("count", 0),
+                                                           "differs": seen.get(b.id, {}).get("differs", 0)}
+                                                    for b in sensors})
+                out["sensors"] = [b.id for b in sensors]
+            if laws:
+                res = self.memory_maintain("accept-law", laws)
+                out.update(laws=res.get("accepted", []), queued=res.get("queued", []), folding=res.get("folding"))
+        elif action == "revoke":
+            gone = revoke(project.state_dir, [b.id for b in sensors] + [LAW_KEY + i for i in laws if i in declared])
+            out["sensors"] = [g for g in gone if not g.startswith(LAW_KEY)]
+            out["laws"] = [g[len(LAW_KEY):] for g in gone if g.startswith(LAW_KEY)]
+            held = [i for i in laws if i not in declared]     # a reviewed law held in the graph: rejected again
+            if held:
+                res = self.memory_maintain("reject-law", held)
+                out.update(queued=res.get("queued", []), folding=res.get("folding"))
+        else:
+            if sensors:
+                raise ValueError("a sensor is revoked, not rejected")
+            res = self.memory_maintain("reject-law", laws)
+            out.update(queued=res.get("queued", []), folding=res.get("folding"))
+        return out
+
     def memory_recall(self, query: str, k: int = 8, include_superseded: bool = False,
                       as_of=None, known_at=None) -> dict:
         """The remembered facts most relevant to a query (decay-weighted, B6 activation tier),
@@ -1387,6 +1512,9 @@ def make_handler(app):
                         return self._json({"error": "offset and limit must be numbers"}, 400)
                     except RuntimeError as exc:  # no graph loaded
                         return self._json({"error": str(exc)}, 503)
+                if path == "/api/world":              # Path C (C2.9): the Welt tab
+                    query = parse_qs(urlparse(self.path).query)
+                    return self._json(app.world_info(read=query.get("read", ["0"])[0] in ("1", "true")))
                 if path == "/api/communities":
                     return self._json({"communities": app.communities()})
                 if path == "/api/analyze":
@@ -1475,6 +1603,11 @@ def make_handler(app):
             finally:
                 _observe_request("POST", path, self._status, (time.perf_counter() - t0) * 1000.0)
 
+        # the POSTs that carry a person's decision: switching the served project, approving or rejecting the agent's
+        # memory writes, the maintenance panel's actions, the Welt tab's acceptances (decision 5)
+        DECISIONS = ("/api/projects/switch", "/api/memory/approve", "/api/memory/reject", "/api/memory/maintain",
+                     "/api/world/act")
+
         def do_POST(self):
             t0 = time.perf_counter()
             self._status = 200
@@ -1483,11 +1616,12 @@ def make_handler(app):
             if path == "/api/ask/stream":
                 return self._stream_ask(t0)
             try:
+                if path in self.DECISIONS and not (self.headers.get("Content-Type") or "").startswith("application/json"):
+                    # a person's decision is JSON only: a cross-site form can't send it without a CORS preflight,
+                    # which this server never grants
+                    return self._json({"error": "send JSON (Content-Type: application/json)"}, 415)
                 data = self._body_json()
                 if path == "/api/projects/switch":
-                    # JSON only: a cross-site form can't send it without a CORS preflight this server never grants
-                    if not (self.headers.get("Content-Type") or "").startswith("application/json"):
-                        return self._json({"error": "send JSON (Content-Type: application/json)"}, 415)
                     try:
                         return self._json({"switched": holder.switch(data.get("root"), str(data.get("name") or ""),
                                                                      bool(data.get("remember")))})
@@ -1545,6 +1679,13 @@ def make_handler(app):
                         return self._json({"error": "name the staged writes (ids) or pass all"}, 400)
                     return self._json(app.memory_decide(path.rsplit("/", 1)[1],
                                                         None if data.get("all") else [str(i) for i in ids]))
+                if path == "/api/world/act":          # Path C (C2.9): accept / revoke / reject / resolve
+                    try:
+                        return self._json(app.world_act(str(data.get("action") or ""), data.get("ids")))
+                    except ValueError as exc:     # unknown action / no ids / a manifest law rejected
+                        return self._json({"error": str(exc)}, 400)
+                    except RuntimeError as exc:   # dry run / Wiki mode / world model off / no graph
+                        return self._json({"error": str(exc)}, 409)
                 if path == "/api/memory/maintain":
                     try:
                         return self._json(app.memory_maintain(str(data.get("action") or ""), data.get("ids")))

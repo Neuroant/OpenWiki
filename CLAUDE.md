@@ -39,7 +39,8 @@ context, building blocks, runtime, deployment, concepts, decisions/ADRs, quality
 risks) is in `docs/arc42/`.
 A comparative review of eighteen other **agent-memory systems** (plus a design report, §13, a survey of the
 field, §20, and NVIDIA Auto Ontology, §21 — its memory audit, applied to openwiki-dev, found 24 of 30 sampled closings
-within one capture hid a fact that still holds) is in `docs/memory-systems-review.md`; its summary — where they agree, where OpenWiki stands, and
+within one capture hid a fact that still holds — and agentmemory, §22, whose lexical versioning closes none of the 9
+labeled changes) is in `docs/memory-systems-review.md`; its summary — where they agree, where OpenWiki stands, and
 the ranked plan for Path B's next steps — is `docs/agent-memory-summary.md`.
 A **neuroscience reading** of the architecture — the context window as a viewport onto an unbounded memory, where
 emotion and intuition sit, what emotion does to memory formation, the limbic–cortical loops, what we apply and what

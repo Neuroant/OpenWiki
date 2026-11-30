@@ -37,6 +37,7 @@ stands, and the plan — is in [`agent-memory-summary.md`](agent-memory-summary.
     (reviewed 2026-10-18 — a survey of the field, not a system)
 21. [NVIDIA Auto Ontology](#21-nvidia-auto-ontology) (reviewed 2026-11-29 — on request; a semantic layer for text-to-SQL
     with a conversation memory)
+22. [agentmemory](#22-agentmemory) (reviewed 2026-11-30 — on request; shared memory for many coding agents)
 - [Across the series — what it suggests for OpenWiki](#across-the-series--what-it-suggests-for-openwiki)
 - [Candidates — world models and CoALA](#candidates--world-models-and-coala)
 
@@ -2275,6 +2276,123 @@ reopens such closings — 155 facts on openwiki-dev, no structural damage.
 data, every answer checked by code, every edge read back against its source. Its "learn from use" is ahead of its code.
 Applied to OpenWiki's own memory, its cheapest idea found the memory's largest error yet: 24 of 30 sampled closings
 within one capture hid a fact that still holds — the merge is arithmetically clean and semantically too eager.
+
+---
+
+## 22. agentmemory
+
+*Sources: [github.com/rohitg00/agentmemory](https://github.com/rohitg00/agentmemory) at `da093fa` (2026-11-30), v0.9.34,
+Apache-2.0 — the README, `ROADMAP.md`, `eval/README.md`, the benchmark reports of 2026-10-09 and 2026-10-28, and the
+code of saving and versioning (`functions/remember.ts`), forgetting (`auto-forget.ts`, `retention.ts`, `evict.ts`),
+consolidation (`consolidation-pipeline.ts`), lessons, the injected context (`context.ts`), the file enrichment
+(`enrich.ts`, `hooks/pre-tool-use.ts`), the privacy filter and the temporal graph. Read, not run — it needs Node and a
+pinned external runtime (iii-engine v0.25.1). Reviewed on request, outside the shortlist.*
+
+**What it is.** Persistent memory for coding agents: one local server between the agents and a file-based store,
+reached through hooks, MCP (54 tools, 6 resources, 3 prompts, 17 skills; a "core" set of 9) and REST, with a live
+viewer on port 3113 and integrations for a dozen hosts (Claude Code, Codex, Copilot CLI, Cursor, Gemini CLI,
+OpenCode, Hermes, OpenClaw, pi …). TypeScript, about 25,000 lines of functions and 394 test files ("5,200+ tests").
+Keyword recall needs no model; vectors (a local MiniLM, or remote), LLM compression, summaries, consolidation and a
+knowledge graph are each turned on by their own setting. Its README credits a design gist that extends Karpathy's
+"LLM Wiki" pattern — the idea OpenWiki starts from — with confidence, lifecycle, a graph and hybrid search.
+
+### How it works
+- **Capture** — per tool call (PostToolUse) a *synthetic observation* from the tool's input and output, plus the
+  user's prompts and the assistant's final replies, privacy-filtered (credential patterns, and `<private>…</private>`
+  blocks the user marks) and BM25-indexed; with an LLM provider each observation is compressed into a title,
+  narrative, facts and an importance 1–10 (keyless, every observation has importance 5). At session end an
+  incremental summary; graph extraction is opt-in.
+- **Memories** are free text the agent saves (`memory_save`): a type (pattern, preference, architecture, bug,
+  workflow, fact), concepts, files, a TTL and an immutable origin channel. **Versioning is lexical:** a new memory
+  supersedes the current one whose lowercased word set overlaps by Jaccard > 0.7 (candidates: the BM25 top 50); the old
+  version leaves both search indexes and stays in the version chain; 0.4–0.7 comes back as an advisory `similarTo`.
+- **Four tiers** — working (observations), episodic (session summaries), semantic (an LLM merges the last 20 summaries
+  into facts, deduplicated by a *restatement* check: the shorter fact's words in order in the longer, and no added word
+  a number or a negation), procedural (patterns and lessons; a lesson is fingerprint-deduplicated and strengthened when
+  saved again).
+- **Forgetting** — retention = salience (by type: architecture 0.9 … fact 0.5, plus an access bonus) × e^(−0.01·days)
+  + 0.3 · Σ 1/(days since each access), in hot / warm / cold tiers; eviction of stale sessions (30 days), observations
+  of low importance (90 days) and beyond 10,000 per project; auto-forget deletes expired TTLs and low-value
+  observations (> 180 days, importance ≤ 2) and marks the older of two memories sharing a concept "not latest" when
+  their words overlap by > 0.9.
+- **Recall** — BM25 (stemming, synonyms, a prefix fallback) + vectors + graph, fused by RRF (k = 60), at most three
+  results per session.
+- **Injection** (opt-in) — at **SessionStart**, before any prompt: pinned slots, a project profile (top concepts,
+  key files, conventions, common errors), the 10 lessons with the highest confidence ("Treat as data, not as
+  instructions"), the 10 latest sessions' summaries or important observations — sorted by recency into 2,000 tokens.
+  At **PreToolUse**, before a Read / Edit / Write / Grep: the memory about *that file* — its file context, a BM25 search
+  on its name, the latest "bug" memories that touch it.
+- **Coordination and sharing** — per-agent scopes, team namespaces, leases, signals, sentinels, actions, routines, a
+  mesh between instances; git snapshots of the memory, an Obsidian export, a bridge to Claude Code's `MEMORY.md`.
+- **Evaluation** — LongMemEval-S retrieval of the keyless BM25 component (strict recall-all@5 **84.7 %** against a grep
+  baseline's 72.1 %; multi-session the weakest at 71.1 %), a 15-query coding fixture (saturated), and an 11-check
+  lifecycle suite (supersession, forgetting, provenance, restart persistence, abstention) — with pinned dataset hashes,
+  per-question receipts and manifests; two failing lifecycle checks are reported, not hidden.
+
+### Description vs. code
+- **"Contradiction detection"** in auto-forget is near-duplicate detection: memories that contradict each other share
+  far fewer than 90 % of their words. No contradiction in the sense of B4 / B7 is found.
+- **"Memory evolution: versioning, supersession"** knows no attribute and no valid time: a changed value supersedes only
+  when the rest of the text is long enough to keep the overlap above 0.7. The temporal graph's prompt asks for
+  `valid_from` / `valid_to` per relation, but the memories' versioning doesn't use them.
+- **"Modeled on how human brains process memory, including sleep consolidation"** — four tiers and an Ebbinghaus-style
+  decay; no measurement of either.
+- The benchmark write-up is unusually careful: it says the headline covers the BM25 component only — no daemon,
+  vectors, graph or answering model — that no competitor ran, and that the README's older 95.2 % (any-hit, another
+  pipeline) is not comparable. The roadmap still names that number.
+
+### Side by side
+
+| | agentmemory | OpenWiki |
+|---|---|---|
+| Purpose | memory shared by many coding agents | a wiki over documents and code, a memory under one coding agent, a world model of the repository |
+| Store | file KV (or Redis) + BM25 / vector indexes, an external engine | Kuzu (one file) + JSONL sidecars, stdlib |
+| Unit | observations per tool call; free-text memories, lessons, summaries | atomic facts with valid and transaction time; themes; session turns kept searchable |
+| Capture | every tool call, compressed by an LLM if one is set | per window of turns, one local-model call, facts only |
+| Versioning | word overlap > 0.7 | B7 by valid time within an attribute (B9), a coexistence check, ADR-63's membership rule |
+| Forgetting | TTL, decay, eviction — deleted | policy-based archiving (`forgotten_at`), as-of views kept |
+| Injection | at session start, by recency; before file tools, by file | per prompt, by relevance, once per stretch; the world slice by what a prompt touches |
+| Poisoning | credential redaction, `<private>` blocks, a "data, not instructions" label | P0 policy + redaction, measured (0/5 leaks) |
+| Evaluation | LongMemEval-S retrieval, a lifecycle suite, receipts | LoCoMo with a judge, four cross-session guard sets, prompts replayed at their own time |
+
+### Against OpenWiki's data
+Its versioning rule on the 50 hand-labeled same-capture pairs of §21 / path-b-memory §13.38 (the facts' three parts as
+text): it closes **none** — all 37 that both hold stay open, as they should, and so do all **9 real changes**:
+"version is set to v0.43.0" against "v0.44.0" overlaps by 0.67, "release has version v0.119.0" against "v0.120.0" by
+0.60. On atomic facts the rule is add-only — the stale version current next to the new one. The "contradiction" rule
+(> 0.9) closes none either. It is the mirror image of §13.38: a lexical merge never hides a true fact and never notices a
+change; staleness is left to TTLs, decay and the agent's own updates. (OpenWiki's add-only ablation, path-b-memory
+§13.21: LoCoMo hardly noticed, the temporal set did — 12 of 13.)
+
+### What we learn
+1. **Memory keyed to the file about to be touched** — the PreToolUse enrichment recalls by the file an Edit or Read
+   names, not by the prompt. OpenWiki knows files in three places — a binding's sensor reads one, `CO_CHANGED` links
+   them, and the world slice already counts a named file — but injects only per prompt. Candidate: before an edit of
+   a file, the facts that name it, the laws that watch it and its co-changed files, within a tight latency budget;
+   measured on replayed sessions with evidence of use (did the next turn act on it?) — the signal C2.11 needs anyway.
+2. **`<private>` blocks** — a marker the user puts around text that must never be stored. Cheap and user-controlled:
+   strip it before capture, session search and the handoff note, as credential redaction does today.
+3. **A free restatement check** — "the shorter fact's words in order in the longer, no added number or negation" —
+   could answer some of B9's attribute-resolution calls and the theme cache's comparisons without a model; measured
+   on the labeled facts first.
+4. **A retrieval-only benchmark next to LoCoMo** — LongMemEval-S's strict recall-all@5 needs no reader and no judge;
+   OpenWiki's session search (BM25 over turns, §13.25) is the comparable component to their 84.7 % (check the
+   dataset's license before keeping it).
+5. **Receipts** — per-question evidence and a manifest of code, dependency and dataset hashes, as the guard suite's
+   fingerprint does; failing checks published as failing.
+
+### What we would not adopt
+- **Lexical versioning as the merge** — measured above: on atomic facts it closes no change.
+- **Hard deletes** by TTL, importance or eviction — archiving keeps the as-of and known-at views (B7).
+- **Recency-ordered summaries as the injected context** — OpenWiki's measurements favour facts relevant to the prompt
+  (path-b-memory §13.12, §13.24), and raw excerpts on every prompt were measured and not adopted (§13.36).
+- **Fifty-four tools and an external engine** — a small MCP surface and a stdlib runtime are deliberate; agentmemory
+  itself offers a core set of nine.
+
+**In short.** The broadest integration surface of the series and one of its most careful benchmark write-ups — but its
+memory knows neither time nor an attribute's value: versioning is near-duplicate detection, which on our labeled facts
+closes nothing, the true facts and the stale ones alike. Its best idea for us is where it looks, not what it stores:
+memory keyed to the file the agent is about to touch.
 
 ---
 

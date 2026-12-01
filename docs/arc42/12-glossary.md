@@ -105,7 +105,27 @@
 | **Entity auto-link** | The first whole-word mention of each canonical entity (or alias) in a rendered page, linked to its Begriffe entry client-side — the page source stays verbatim (ADR-28). |
 | **Temporal eval** | `examples/eval_temporal.jsonl` — 13 cross-session scenarios in 8 kinds (backfill, point-in-time, change-date, correction, known-at, multi-valued, planned, control) scoring B7; 7/13 (v0.80) → 13/13 (v0.82). |
 
-## 12.5 Acronyms
+## 12.5 The memory theory (`docs/memory-theory.md`)
+
+| Term | Definition |
+|---|---|
+| **Maintained model** | The theory's view of a long-term memory: a model kept from evidence by rules, governed by an ontology, shown through a viewport, judged by the decisions it improves — not a store of records. |
+| **Evidence (L0)** | The record a memory is built from — transcripts, documents, code, sensor readings; kept, never replaced by what is derived from it. |
+| **Claim (L1)** | A statement extracted from evidence, with its indices: valid time, transaction time, source and authority, confidence, scope. An `Assertion` is OpenWiki's claim. |
+| **Knowledge** | A claim with a warrant (provenance and checks), an interval and a standing (proposed · accepted · current · past · retracted · forgotten) that survived the merge. |
+| **Authority order** | The order in which conflicting claims are decided: observed > decided by a person > said > inferred (ADR-56). |
+| **Taxonomy** | A hierarchy of kinds, nothing more. The *memory taxonomy* (episode, fact, observation, decision, law, theme, event …) is the theory's; the *domain taxonomy* (entity types) a project's, accepted by a person. |
+| **Ontology (meta / domain)** | The taxonomy plus properties, cardinality, identity criteria and laws — what can be true together and what replaces what. The *meta-ontology* is fixed (the table registry, ADR-59); the *domain ontology* grows by proposal and acceptance. |
+| **Cardinality / membership relation** | Whether a property holds one value at a time or many; a bare membership verb ("uses", "includes", "has") is many-valued within one capture (ADR-63). |
+| **Knowledge graph** | The model's state and trajectory stored symbolically — reified (claims as nodes) and bi-temporal (ADR-15, ADR-27). |
+| **Semantic layer** | The interface between language and the model: *parse* (words → nodes) and *project* (nodes → words). Similarity selects; it never decides truth. The wiki is its projection for people, the injected context its projection for agents. |
+| **Viewport** | The part of the model shown for one decision — the context window filled anew per prompt within a budget. |
+| **Gluing rule** | The rule for combining claims: they conflict only if identity, one-valued cardinality, overlapping valid time and differing values all hold; authority decides first, then time. Every measured memory bug was a wrong input to it. |
+| **Merge trail** | `graph.merges.jsonl`: each verdict the merge acted on and what decided it (ADR-63). |
+| **Memory scorecard** | Five error rates measured on the live path: false admitted, stale shown, wrongly hidden, missed, noise (theory §6, §10.3). |
+| **Wrongly hidden** | A claim closed or forgotten while it still holds — the error the merge audit fights (ADR-63). |
+
+## 12.6 Acronyms
 
 | Acronym | Expansion |
 |---|---|

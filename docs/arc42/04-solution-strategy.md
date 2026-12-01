@@ -6,6 +6,33 @@
 A short summary; each strategy's full reasoning (context, alternatives, consequences) is the
 ADR referenced in the last column — see [Architecture Decisions](09-architecture-decisions.md).
 
+## The foundation — a theory of long-term agentic memory
+
+The strategies below realize one theory, written down in [`../memory-theory.md`](../memory-theory.md): **a long-term
+memory is a maintained model, not a store** — evidence comes in, claims are extracted, an ontology decides how claims
+fit together, and the model is shown to an agent through a viewport chosen for each decision. It must keep what it
+believes **true**, **current** and **relevant**, and it is judged by the decisions it improves. Its seven layers map
+onto the strategies of this chapter:
+
+| Theory layer (memory-theory §3) | What the layer must guarantee | The strategies that realize it |
+|---|---|---|
+| L0 Evidence | the record is kept; everything above is a cache with provenance | IR-centric pipeline · coexisting tiers · portable memory · memory at the host's lifecycle (searchable sessions) |
+| L1 Claims | every claim carries valid time, transaction time, source, confidence, scope | coexisting tiers (reified assertions) · bi-temporal memory · memory hygiene by policy |
+| L2 Ontology | identity, cardinality and laws decide how claims combine | deep semantic graph layer · fact identity · the merge's trail and audit (membership relations) · the world model's laws |
+| L3 Knowledge graph | a symbolic, dated state and its trajectory | additive knowledge graph · optional layers as empty tables · a use signal before learning from use |
+| L4 Dynamics | only mismatches change the state; slow loops consolidate, audit and forget | reader-XOR-writer concurrency · memory hygiene (sleep) · the world model (authority rule, events) · operations |
+| L5 Semantic layer | similarity selects, never decides truth; the viewport fits a budget | recall with measured tie-breakers · implicit constraints · memory at the host's lifecycle · graph connectivity as overlays · the world slice |
+| L6 Use | the model proposes; people and observations dispose; value is measured | evaluation-driven design · grounded agents · the handoff · approvals and acceptances |
+
+Two of the theory's results shape the strategies directly. **The gluing rule** (memory-theory §5) — two claims
+conflict only if they share identity and a one-valued property, overlap in valid time and differ in value; authority
+decides first, then time — is what bi-temporal memory, fact identity, the authority rule and the membership relations
+each supply one input to; every memory bug measured so far was a wrong input to it. **The error model** (§6) — false,
+stale, wrongly hidden, missed, noise — is how the memory's quality goals are read: each strategy below fights one or
+two of those rates, and §10 holds their measurements.
+
+## The strategies
+
 | Strategy | What it means | Serves | ADR |
 |---|---|---|---|
 | **IR-centric staged pipeline** | A single intermediate representation (`ParsedDocument` in `models.py`) sits between ingestion and everything downstream. Each stage is a pure-ish transform reading the previous stage's artifact. | Q4, Q3 | ADR-1 |
@@ -19,12 +46,14 @@ ADR referenced in the last column — see [Architecture Decisions](09-architectu
 | **Bi-temporal memory (Path B+)** | Every remembered fact carries **valid time** (when it held in the world) and **transaction time** (when it was recorded / retracted); facts merge by valid time, so backfills land in history, corrections differ from changes, and `recall --as-of`/`--known-at` answer point-in-time questions. Measured on a temporal eval (7/13 → 13/13). | correctness, Q5 | ADR-27 |
 | **Fact identity (Path B+)** | Paraphrased attributes across sessions ("has version" / "is versioned") resolve onto one canonical key (embedding candidates + one LLM choice), so the valid-time merge can order them; a coexistence check decides rivalry per pair. Measured on the real development memory. | correctness, Q5 | ADR-29 |
 | **Memory hygiene by policy, not model judgment (Path B++)** | Four measured attempts to let the local model *judge* memory (a poisoning audit, a forgetting review, a staleness check, update-aware capture) failed; so what memory keeps is decided by **deterministic policy** — never persist security-sensitive / injected instructions (source-independent), **forget** one-off session events in a nightly, schedulable **`sleep`** pass (archived, not deleted; also folds the journal, re-consolidates themes within a `--budget`, decays usage) — and by **the writer that knows**: stale state is fixed by the coding agent recording the new state (`wiki_remember`, opt-in, journaled; optionally held for a person's approval). Credentials are redacted wherever text enters memory. Where a rule is not precise enough to act alone, it produces a **list for a person** — the volatile kinds to check, lessons learned twice. | correctness, security, Q5 | ADR-30/32/33/37/45/46/47 |
+| **The merge keeps a trail and is audited (Path B, v0.129)** | Every verdict the merge acts on — closed, retracted, kept — is written with what decided it (the coexistence check, the capture's tags, a membership relation, a correction, an observation); two facts of a bare membership relation said in one capture both stay current; `sleep` checks the supersessions structurally and reopens closings within one capture that the membership rule says were wrong. Chosen over a model check after measuring both on 50 hand-labeled closings — the theory's *wrongly hidden* rate. | correctness, Q5 | ADR-63 |
+| **Operations for an unattended memory (track O)** | A saved run log, scheduled tasks installed from the CLI (`sleep` nightly, `world observe` every 15 minutes), a rolling full backup before every `sleep`, and one health check (`owiki doctor`) — the graph is the memory's only copy and Kuzu is archived upstream. | correctness, Q5, R10 | ADR-55 |
 | **Implicit constraints on request (Path B++)** | Opt-in constraint probes (one call guesses hypothetical user facts) reserve recall slots for facts *about the user*, shown first under "Keep in mind"; off by default (one call per prompt). | correctness | ADR-31 |
 | **Recall: relevance first, measured tie-breakers** | Remembered facts rank by embedding relevance × confidence; every aid is bounded and adopted only after a paired measurement — a BM25 aid within the dense pool, a bonus for the time window a question names, recency only for the kinds of fact that go stale. Importance scores, multi-hop expansion, PageRank walks, maturation, deduplication and reflections were measured and not adopted. | correctness, Q5 | ADR-34/40/41/49 |
 | **Memory at the host's lifecycle** | Host hooks inject the assembled context into each non-chore prompt — each fact once per stretch — capture finished turns in a detached worker, and give the next session a handoff brief; the raw transcripts stay searchable by full text, **pulled** by the agent rather than injected. | usability, correctness | ADR-35/36/43/44 |
 | **Portable memory against an archived engine** | The graph is the only store of remembered content and Kuzu is archived upstream, so the memory leaves the engine in two forms: a lossless COGX export / import and a git-diffable Markdown view written at `sleep`; a LadybugDB spike mapped the move. | Q4, R10 | ADR-39 |
 | **A use signal before learning from use** | For code corpora git already records which files change together, so `CO_CHANGED` edges come first ("changed together" for agents and readers); learning-from-use methods wait for a signal to learn from. | Q4, Q5 | ADR-48 |
-| **A world model with two boundaries (Path C — C0 and C1 built, C2 under way)** | The main architectural plan: the memory becomes an internal dynamical system — observed state, laws, predictions and events around Path B's facts, with a forward step and an update; digital twins are the stateful boundary to the environment, language the boundary to agents and people; the semantic space is the language interface's index; the model predicts and checks, the agent acts. Twins are programs — the executable half of the world model — written by the coding agent through reviewed commits and run without any language-model call; the local model builds and maintains the knowledge model. Projects gain environments — a third input class next to sources and sessions; twins run as their own processes, OpenWiki their client. Staged C0–C4, each with a measured exit (`docs/path-c-world-model.md` §2.1–2.3); built so far: sensors and bindings, the authority rule and the read-time overlay (C1), laws, events and decisions' preconditions (C2). | correctness, Q4, Q5 | ADR-50, ADR-51, ADR-53, ADR-56 – ADR-61 |
+| **A world model with two boundaries (Path C — C0 and C1 done, C2 under way: v0.123 – v0.128)** | The main architectural plan: the memory becomes an internal dynamical system — observed state, laws, predictions and events around Path B's facts, with a forward step and an update; digital twins are the stateful boundary to the environment, language the boundary to agents and people; the semantic space is the language interface's index; the model predicts and checks, the agent acts. Twins are programs — the executable half of the world model — written by the coding agent through reviewed commits and run without any language-model call; the local model builds and maintains the knowledge model. Projects gain environments — a third input class next to sources and sessions; twins run as their own processes, OpenWiki their client. Staged C0–C4, each with a measured exit (`docs/path-c-world-model.md` §2.1–2.3); built so far: sensors and bindings, the authority rule and the read-time overlay (C1), laws, events, decisions' preconditions, law proposals, the world slice (off until measured), the `world_*` read verbs and the *Welt* tab (C2). | correctness, Q4, Q5 | ADR-50, ADR-51, ADR-53, ADR-56 – ADR-62 |
 | **Borrow GraphRAG ideas, not the library** | Community detection + summaries + global search reimplemented natively/locally. | Q2, Q5 | ADR-6 |
 | **Project manifest + settings precedence** | `openwiki.toml` groups a KB; unset settings resolve `flag > manifest > ~/.openwiki config > built-in default`. | usability | ADR-10 |
 | **Incremental, fingerprinted builds** | Per-stage input+param fingerprints skip unchanged stages; each stage records duration + token spend. | performance | ADR-11, ADR-20 |
@@ -66,9 +95,12 @@ source ──parse_source──▶ ParsedDocument (IR) ──▶ JSON / Markdown
                                │     (Session/Assertion, bi-temporal, fact identity; recall --as-of/--known-at)
           host hooks (inject / capture / resume) · backfill · handoff ──▶ memory in / out
           MCP wiki_remember (journal; optional approval) · wiki_sessions (verbatim excerpts, pulled)
-          sleep: fold journal → redact → forget (policy) → consolidate themes (--budget) → decay → Markdown view
+          sleep: backup → fold journal → observe → redact → forget (policy) → merge audit + reopen
+                 → consolidate themes (--budget) → decay → Markdown view        (merge verdicts → graph.merges.jsonl)
           memory export / import ──▶ COGX archive (portable memory)
-                    WikiWebApp (http.server) ──▶ browser SPA (10 tabs; Ask streams via SSE)
+   world/ (Path C): sensors + bindings ──observe──▶ observations (authority rule) · laws · events
+          read-time overlay · world slice (opt-in) · world_* MCP verbs        (scheduled: world observe, sleep)
+                    WikiWebApp (http.server) ──▶ browser SPA (11 tabs incl. Welt; Ask streams via SSE)
                     MCPStdioServer ──▶ coding agents
    (every LLM/embed call → metrics.COLLECTOR: latency + tokens, observability)
    analysis/ (owiki analyze) ──▶ world-model coupling / gaps / compare / memory dynamics (read-only)
@@ -76,4 +108,5 @@ source ──parse_source──▶ ParsedDocument (IR) ──▶ JSON / Markdown
 
 ---
 *Chapter complete. Each strategy row links to its ADR in §9 (full context/alternatives/
-consequences there); the strategy→quality-goal mapping refines the goals from §1.2.*
+consequences there); the strategy→quality-goal mapping refines the goals from §1.2; the theory the strategies realize
+is [`../memory-theory.md`](../memory-theory.md).*

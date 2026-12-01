@@ -6,6 +6,13 @@
 > theory suggests work, §13 lists it as candidates, each to be measured before it is adopted. It builds on the world
 > model's architectural plan ([`path-c-world-model.md`](path-c-world-model.md) §2.1, arc42 ADR-50) and the design
 > reading of [`path-b-memory.md`](path-b-memory.md) §14.
+>
+> **Theory → architecture.** The architecture documentation ([`arc42/`](arc42/README.md)) is this theory's realization:
+> [§4](arc42/04-solution-strategy.md) maps the layers onto the solution strategies, [§5](arc42/05-building-block-view.md)
+> onto the modules, [§8.21](arc42/08-crosscutting-concepts.md) states the concepts every building block shares, every
+> decision in [§9](arc42/09-architecture-decisions.md) sits on a layer (§9 below), [§10.3](arc42/10-quality-requirements.md)
+> reads the memory's evidence as the scorecard of §6, [§11](arc42/11-risks-and-technical-debt.md) carries the debts the
+> theory exposes (D15, D16), and [§12.5](arc42/12-glossary.md) its terms.
 
 *References:* **PB §** points to [`path-b-memory.md`](path-b-memory.md), **WM §** to
 [`path-c-world-model.md`](path-c-world-model.md), **MSR §** to [`memory-systems-review.md`](memory-systems-review.md),
@@ -98,6 +105,18 @@ L0  Evidence        transcripts · documents · code · sensor readings — kept
 | L4 Dynamics | how the model changes | only mismatches change the state | the merge (B7, B9, the coexistence check, ADR-63), the observe pass, `sleep` | no forward step yet beyond persistence and laws (C3) |
 | L5 Semantic layer | the mapping between language and the model | similarity selects; it never decides truth | recall (dense + BM25 + time window), `context_for`, the world slice, MCP verbs, the wiki | parsing is by similarity and names, not by the ontology |
 | L6 Use | decisions, and what they used | the model proposes; people and observations dispose | the coding agent, the handoff, acceptances, the replay judge | no evidence of use yet — whether the next turn acted on a shown line |
+
+Where each layer is documented in the architecture:
+
+| Layer | Strategies (arc42 §4) | Modules (§5) | Concepts and runtime |
+|---|---|---|---|
+| L0 Evidence | IR-centric pipeline, portable memory, operations | parsers, `sessions.py`, `world/sensors.py`, `memory_export.py` | §8.1 the IR, §8.5 persistence formats, §7 backups |
+| L1 Claims | coexisting tiers, bi-temporal memory, hygiene by policy | `graph/memory.py`, `policy.py`, `graph/journal.py` | §8.15 the remembered tier, §8.12 security, §6.7 – §6.10 |
+| L2 Ontology | the semantic graph layer, fact identity, the merge's trail and audit, the world model's laws | `graph/entities.py`, `graph/memory.py`, `world/laws.py`, `graph/schema.py` | §8.18, §8.21, §8.22 |
+| L3 Knowledge graph | additive graph, optional layers, a use signal | `graph/builder.py`, `graph/store.py`, `graph/cochange.py` | §5.2, §5.4, §8.19 |
+| L4 Dynamics | concurrency, hygiene (sleep), the world model, operations | `graph/temporal.py`, `graph/audit.py`, `world/observe.py`, `graph/decay.py` | §6.9 sleep, §6.12 – §6.13, §8.6 concurrency |
+| L5 Semantic layer | recall with measured tie-breakers, host lifecycle, overlays, the world slice | `search.py`, `lexical.py`, `GraphStore.recall` / `context_for`, `world/slice.py`, `mcp_server.py`, `web/` | §8.17 retrieval, §8.20 the web UI, §3.2 interfaces |
+| L6 Use | evaluation-driven design, grounded agents, the handoff | `agent.py`, `handoff.py`, `eval.py`, `replay.py`, `runlog.py` | §10 quality, §6.11 the handoff, §8.16 observability |
 
 ## 4. The vocabulary
 
@@ -375,7 +394,8 @@ which predicates keep producing closings, and which of them a person reopened.
 
 ## 9. The architecture in the theory's terms
 
-Every architecture decision so far, placed on the layer it serves (some serve two). The infrastructure decisions —
+Every architecture decision so far ([arc42 §9](arc42/09-architecture-decisions.md)), placed on the layer it serves (some
+serve two); a new decision should name its layer and the error rate of §6 it moves. The infrastructure decisions —
 ADR-2 (local models), 5 (Python 3.13), 10 (the manifest), 11 (incremental builds), 13 (subcommands), 24 (packaging) —
 are below the theory.
 
@@ -452,7 +472,8 @@ What the theory aims at, beyond OpenWiki's own releases:
 
 ## 13. What the theory suggests next
 
-Candidates, each to be measured before it is adopted:
+Candidates, each to be measured before it is adopted (the first and third are recorded as debts D15 and D16 in
+[arc42 §11](arc42/11-risks-and-technical-debt.md)):
 
 1. **The ontology as data.** A per-property table of cardinality and identity — proposed from the merge's trail and the
    labels, shown in the Welt or Gedächtnis tab, accepted by a person — instead of a rule in code and a model call. Test:

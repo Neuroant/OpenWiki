@@ -1511,4 +1511,6 @@ violation and accepted by a person, and ADR-59 declares the graph's tables in on
 and the authority rule notice into events — one open per key, resolved by the world or by a person — and ADR-61
 proposes laws from the git history, from documents only on request; ADR-62 gives the agent the world's state for what a
 prompt touches — off until measured. ADR-63 gives the memory merge a trail and lets sleep reopen what it closed
-wrongly within one capture. New significant decisions should be appended here with the next id.*
+wrongly within one capture. The theory these decisions realize is `docs/memory-theory.md`; its §9 places every ADR on
+one of its seven layers, and a new decision should say which layer it serves and which error rate it moves. New
+significant decisions should be appended here with the next id.*

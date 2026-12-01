@@ -23,6 +23,21 @@ Only two modules touch heavy native deps: `pdf_parser.py` imports **`fitz`** (Py
 `graph/builder.py` + `graph/store.py` import **`kuzu`**. Everything else is stdlib + NumPy,
 which is what makes most of the system unit-testable offline (ADR / §8.9).
 
+### Seen from the memory theory
+
+The data-flow decomposition is one view; the theory's layers ([`../memory-theory.md`](../memory-theory.md) §3) are
+another, and each layer has its home in the modules:
+
+| Theory layer | Modules |
+|---|---|
+| L0 Evidence | the parsers + `sources.py` (documents → IR), `sessions.py` (transcripts kept searchable), `world/sensors.py` (readings), `memory_export.py` (backups, the portable copy) |
+| L1 Claims | `graph/memory.py` (capture, the P0 policy, redaction), `policy.py`, `graph/journal.py` (claims queued with their indices), `GraphStore.remember` / `observe` |
+| L2 Ontology | `graph/entities.py` (entity types, relations, resolution), `graph/memory.py` (`membership_relation`, `volatile_kind`, `choose_attribute`), `world/laws.py`, `graph/schema.py` (the meta-ontology's tables) |
+| L3 Knowledge graph | `graph/builder.py`, `graph/store.py`, `graph/cochange.py`, `graph/community.py` |
+| L4 Dynamics | `graph/temporal.py` (`plan_merge` — the gluing rule), `graph/audit.py` (the merge's trail and audit), `graph/decay.py`, `graph/usage.py`, `world/observe.py` (the authority rule), the `sleep` / `observe` passes in `cli.py` |
+| L5 Semantic layer | `embeddings.py`, `search.py`, `lexical.py`, `graph/temporal.py` (the question's window), `GraphStore.recall` / `context_for`, `world/slice.py`, `mcp_server.py`, `web/` (the wiki as the projection for people) |
+| L6 Use | `agent.py`, `chat_agent.py`, `handoff.py`, `eval.py`, `replay.py`, `locomo.py`, `runlog.py`, `doctor.py` |
+
 ### Level-1 diagram
 
 ```mermaid

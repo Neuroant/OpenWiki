@@ -115,6 +115,14 @@ Scenarios are written as *stimulus → expected response* so they can be checked
   place (v0.108, harness option) to **78.2 %** (+276 / −41, p ≈ 6·10⁻⁴⁴; adversarial 76.9 %, ADR-44). A hand audit of 60
   judgments: the judge agrees 51/60, never rejects a right answer, accepts 8 % wrong ones (dates off by days) — J is
   generous by ~7 points, paired comparisons stand. QS-20 is met by the harness itself.
+- **The memory scorecard** ([`../memory-theory.md`](../memory-theory.md) §6) reads the memory evidence above as five
+  error rates — each fought by its own mechanisms, each measured on the live path: **false admitted** (poisoning
+  2/5 → 0/5, QS-16), **stale shown** (stale governed facts in replayed prompts 15.1 % → 0.5 %, ADR-56 / ADR-57),
+  **wrongly hidden** (24 of 30 sampled same-capture closings hid a fact that still held; the membership rule reopens
+  26 of 37 labeled ones and none of 9 real changes — 155 facts on openwiki-dev, ADR-63), **missed** (the cue in the
+  context 8/16 → 16/16, QS-17) and **noise** (injected junk 31 % → 5 %, QS-18; 29.5 % of shown facts judged helpful).
+  Gap: the five rates come from separate harnesses and labels; one command over the replayed prompts is the theory's
+  second candidate (§13).
 - **Not formally measured (performance):** there is no latency/throughput *budget* yet — though the
   observability layer (ADR-20) now surfaces per-run p50/p95 latency + tokens, so measurement is a query
   away. Known scale on the reference corpus (informatik), built with the full graph (`--relations

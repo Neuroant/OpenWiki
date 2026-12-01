@@ -101,11 +101,14 @@ authN/authZ first (tracked as §11 R1). In a container `serve` has to bind `0.0.
 write path (`wiki_remember`) is opt-in, screened by the memory policy, journaled and optionally held for a person's
 approval (§11 R9), so it does not carry this risk.
 
-## 7.5 Path C deployment (planned, ADR-54)
+## 7.5 Path C deployment (ADR-54)
 
 Path C keeps the single-machine shape and adds no resident service. Decided on 2026-10-25 (ADR-54, amending ADR-53);
-nothing is built — the work is tracked in `docs/path-c-roadmap.md` (C1, C2.13, P.7 and track O); the design is
-`docs/path-c-world-model.md` §2.3.
+the design is `docs/path-c-world-model.md` §2.3, the work is tracked in `docs/path-c-roadmap.md`. **Built:** the
+scheduled tasks and operations (track O, v0.121), the sensors and the observe pass for repository environments (C1,
+v0.123 – v0.125 — `owiki schedule install --task world-observe` runs `world observe --due --fast` every 15 minutes once
+a binding is accepted), laws and events in the nightly `sleep` (C2, v0.126 – v0.128). **To come:** the twin client
+(C2.13, v0.130), the action log (C3), the playground's prerequisites (P.7).
 
 | Process | When | Its part of the loop |
 |---|---|---|
@@ -120,7 +123,7 @@ nothing is built — the work is tracked in `docs/path-c-roadmap.md` (C1, C2.13,
   Wiki and Second Brain projects without environments — and CI.
 - **Scheduled tasks.** `sleep` (nightly) and `world observe` (every few minutes) run from the OS scheduler — Task
   Scheduler on Windows, cron elsewhere — pinned to the hooks' interpreter, installed by `owiki schedule install`
-  (track O; until then by hand, as §7.1 shows for `sleep`). Both are one-shot: `world observe` reads the sensors whose
+  (track O, v0.121); a run the machine missed starts as soon as it can. Both are one-shot: `world observe` reads the sensors whose
   period is due and writes only on change, through the two-phase writer (§7.2), so it holds the write lock briefly. A
   scheduled task doesn't inherit a session's environment: cloud keys (ADR-52) and twin tokens must be set for the user
   account.

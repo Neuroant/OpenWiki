@@ -177,10 +177,11 @@ projects, every stage still takes explicit paths, and with no manifest the histo
 defaults apply (back-compat). This keeps the project a thin *organizing* layer over an unchanged
 pipeline. Deep design + roadmap: `docs/projects.md`; layout on disk: §7.
 
-**Planned (Path C, ADR-53, ADR-54):** environments become a third input class next to sources and sessions — a
-repository, or a running twin reached by URL on localhost — feeding a world tier the graph keeps across rebuilds; modes
-nest (Wiki ⊂ Second Brain ⊂ World model); twins run as their own processes with OpenWiki as their client
-(`docs/path-c-world-model.md` §2.3).
+**Environments (Path C, ADR-53, ADR-54):** a third input class next to sources and sessions — a repository (each code
+source is one, since v0.123; more via `[[environments]]`), or a running twin reached by URL on localhost (the twin
+client comes with C2.13, v0.130) — feeding a world tier the graph keeps across rebuilds; modes nest (Wiki ⊂ Second
+Brain ⊂ World model); twins run as their own processes with OpenWiki as their client (`docs/path-c-world-model.md`
+§2.3, §8.22).
 
 ## 8.15 The remembered tier (Path B agent memory)
 
@@ -391,7 +392,59 @@ no framework, no bundler, Markdown via one vendored `marked.min.js`.
   shows a hint, not an error (ADR-7).
 
 ---
+## 8.21 The memory theory — the concepts the building blocks share
+
+The remembered tier, the semantic graph, retrieval and the world model are four views of one model; the theory
+([`../memory-theory.md`](../memory-theory.md)) names what they share, so a new building block can be checked against
+it:
+
+- **A claim carries its indices.** Content, valid time, transaction time, source (and so authority), confidence, scope
+  — an `Assertion` has all of them (ADR-15, ADR-27, ADR-30); an observation is a claim of the highest authority
+  (ADR-56). A new kind of claim — a decision, a goal, a prediction — needs the same indices and an authority rank
+  before it ships (theory §11, P6).
+- **The gluing rule decides combination.** Two claims conflict only if they share identity (B9, entity resolution) and
+  a one-valued property (cardinality — the membership relations of ADR-63), overlap in valid time (B7) and differ in
+  value; authority decides first (ADR-56), then time (ADR-27). `temporal.plan_merge` is its implementation; the
+  merge's trail (`graph.merges.jsonl`) records which input decided each closing (theory §5).
+- **Evidence is kept; derived layers are caches.** Transcripts stay searchable (ADR-44), sources stay on disk, the
+  memory is backed up nightly and exports losslessly (ADR-39, ADR-55); a claim can always be read back against what
+  it came from. Forgetting archives (ADR-32); nothing the memory derived replaces its evidence.
+- **Similarity selects, never decides truth.** Embeddings and BM25 parse a request onto the model and choose what the
+  viewport shows (§8.17); which claims are current is decided by the merge, the ontology and observations — never by
+  how close two sentences are in embedding space (theory §4.5).
+- **Models propose; people and observations dispose.** A language model extracts, proposes laws, lessons and entity
+  merges and checks pairs; acceptance belongs to a person (sensors, laws, approvals — decision 5) or to an observation
+  (ADR-51, ADR-56, ADR-58).
+- **Five errors, five rates.** False admitted, stale shown, wrongly hidden, missed, noise (theory §6): each mechanism
+  fights one of them, and each is measured on the live path (§10.3).
+
+## 8.22 The world model (Path C) — observed state, authority, laws, events
+
+What Path C adds to the remembered tier (`docs/path-c-world-model.md` §2.1; ADR-50 – ADR-62):
+
+- **Sensors and bindings (ADR-53, ADR-54).** A built-in sensor reads one value of an environment (git, a file
+  pattern, a constant, a TOML key, a count, Ollama, a local HTTP endpoint, a process, the GPU, the test collection);
+  a binding says which fact it writes and which remembered facts it governs, by a pattern over their wording. Nothing
+  is written until a person accepts a binding's dry run (`owiki world accept`, decision 5).
+- **The authority rule (ADR-56).** An observation outranks a belief in the facts its accepted binding governs: the
+  observe pass closes a governed belief that differs, and a belief said against a current observation while it was
+  known to hold is stored as a zero-length interval. The **read-time overlay** (ADR-57) applies the same rule to what a prompt is shown before the
+  graph has caught up.
+- **Laws and variables (ADR-58, ADR-59).** A law is a small whitelisted expression over the sensors' values and the
+  built-in variables, proven on a planted violation and accepted by a person; co-change laws watch the git history.
+  Laws are proposed from the history, from documents only on request (ADR-61). Every table is declared once in the
+  registry (`graph/schema.py`), so a rebuild keeps and the export carries what no rebuild can recompute.
+- **Events (ADR-60).** What the world model notices — a discrepancy, a violated law, a drifted decision, a change in no
+  commit, a contested value — becomes one open event per key, resolved by the world or by a person.
+- **The world slice (ADR-62).** The world's state for what a prompt touches — the variables it names or whose value is
+  being changed, the laws on them, their open events — in at most a third of the context budget; off by default until
+  measured (C2.11).
+- **In the theory's terms**, Path C supplies the authority input of the gluing rule (observations), adds laws to the
+  ontology, makes events the dynamics' visible output, and adds the world slice to the semantic layer
+  (memory-theory §2, §5).
+
 *Chapter complete. Cross-refs: runtime error paths → §6.14; the memory tier → §8.15 + ADR-14/15/16/18/27;
+the theory's shared concepts → §8.21 + `../memory-theory.md`; the world model → §8.22 + ADR-50 – ADR-62 + §6.12 – §6.13;
 observability → §8.16 + ADR-20; retrieval → §8.17 + ADR-9/21 + `docs/RAG-vs-GraphRAG.md`; the semantic
 graph → §8.18 + ADR-12/22/23; world-model analysis → §8.19 + ADR-25; the web UI → §8.20 + ADR-26/28; the
 no-auth risk → §11 R1; the project concept → §5, ADR-10/11, §7; the boundaries these concepts rest on →

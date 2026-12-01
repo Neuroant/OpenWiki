@@ -80,6 +80,11 @@ The top architectural quality goals, in priority order (they drive most decision
 
 See §10 for the quality tree + concrete quality scenarios.
 
+For the memory (Paths B and C) the goals rest on a theory, [`../memory-theory.md`](../memory-theory.md): what it believes
+must be **true**, **current** and **relevant** to the decision at hand, read as five error rates — false admitted,
+stale shown, wrongly hidden, missed, noise — each measured on the live path (§10.3). Correctness of the memory means
+keeping all five low at once.
+
 ## 1.3 Stakeholders
 
 | Role | Expectations of the architecture |

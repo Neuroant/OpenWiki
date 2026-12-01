@@ -239,7 +239,9 @@ cut into bounded windows valid from their first turn; resumable (days already re
 
 ## 6.9 Scenario: Nightly maintenance (`openwiki sleep`)
 
-One writable, schedulable pass (Task Scheduler / cron); `--dry-run` lists what would be forgotten.
+One writable, schedulable pass (Task Scheduler / cron); `--dry-run` lists what would be forgotten and reopened. In
+the theory's terms it is the slow loop of the dynamics (L4): keep the evidence (backup), forget the noise, undo what
+the merge hid wrongly, compress for the semantic layer (themes), age the usage weights (`../memory-theory.md` §7).
 
 ```mermaid
 sequenceDiagram
@@ -247,18 +249,23 @@ sequenceDiagram
   participant GS as GraphStore (writable)
   participant C as OllamaChat
 
+  S->>S: full backup → .openwiki/backups/ (ADR-55)
   S->>GS: fold_usage() + fold_journal(embedder, coexist, resolve)
-  S->>GS: forget_candidates() → forget(ids, "ephemeral" / "unsafe") (archive, ADR-32)
+  S->>GS: world observe (accepted sensors, laws, events — Path C)
+  S->>GS: redact_credentials() · forget_candidates() → forget(ids, "ephemeral" / "unsafe") (archive, ADR-32)
+  S->>GS: merge_audit() → structural checks · reopen(closings within one capture of a membership relation) (ADR-63)
   S->>GS: assertion_graph() → clusters (warm-started from the prior themes)
   loop each new or changed cluster, at most --budget
     S->>C: summarize_facts(members)
   end
   S->>GS: upsert_memory_concepts (unchanged themes reused, over budget → pending)
   S->>GS: decay(half_life, floor) (usage edges)
+  S->>S: rewrite the Markdown view (memory/)
 ```
 
-Forgetting needs no model call (pure policy); consolidation is the only step that calls the chat model — an
-unreachable model skips it without costing the other steps.
+Forgetting and the merge audit need no model call (pure policy); consolidation is the only step that calls the chat
+model — an unreachable model skips it without costing the other steps. The first nightly run with the audit
+(2026-11-30) reopened 155 facts and found no structural damage in 525 supersessions.
 
 ## 6.10 Scenario: The agent records a changed state (`wiki_remember`)
 

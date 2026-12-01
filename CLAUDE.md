@@ -46,6 +46,11 @@ A **neuroscience reading** of the architecture — the context window as a viewp
 emotion and intuition sit, what emotion does to memory formation, the limbic–cortical loops, what we apply and what
 isn't mapped — with an **experiment plan** (E1 – E17: stress tests, signals in our data, extensions, Path C) is
 `docs/path-b-memory.md` §14.
+A **theory of long-term agentic memory** — a memory as a maintained model: seven layers (evidence, claims, ontology,
+knowledge graph, dynamics, semantic layer, use), the five terms (taxonomy, ontology, knowledge, knowledge graph,
+semantic layer) defined for OpenWiki, the **gluing rule** (identity · cardinality · time · authority — every measured
+memory bug a wrong input to it), an error model with a five-rate scorecard, every ADR placed on a layer, goals and
+testable predictions — is `docs/memory-theory.md` (a frame to argue in, not a specification).
 A **user guide to the Second Brain** — architecture, a working day, CLI + web UI tutorials with real
 `openwiki-dev` output and screenshots (`docs/img/second-brain/`), a cheat sheet — is `docs/second-brain-guide.md`.
 The design of **Path C — world models** (observed state from built-in sensors, laws, predictions, events, a world
